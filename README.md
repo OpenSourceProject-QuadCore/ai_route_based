@@ -5,6 +5,7 @@ API 끊김 현상에 대응하여 머신러닝 기반 예측으로 버스 위치
 ## 🔖 주요 과제
 
 1. 피처 추가
+
 ① 일별 평균 이동시간 (Daily Average Travel Time)
 
 👉 https://www.data.go.kr/data/15142055/openapi.do#/API%20%EB%AA%A9%EB%A1%9D/getDailyAverageTravelTime
