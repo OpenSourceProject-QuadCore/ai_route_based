@@ -20,11 +20,12 @@ API 끊김 현상에 대응하여 머신러닝 기반 예측으로 버스 위치
 │   └── bus_predictor.pkl         # 학습된 예측 모델 (자동 생성)
 ├── data_preprocessing.py         # 데이터 전처리
 ├── bus_predictor.py              # 예측 모델
-├── bus_tracker.py                # 버스 추적 및 상태 관리
+├── bus_tracker.py                # 버스 추적 및 상태 관리 (11/23 update 함수 보수: 오차 출력)
 ├── main.py                       # FastAPI 서버
 ├── data_collector.py             # 데이터 수집 스크립트
 ├── train_model.py                # 모델 학습 스크립트
-└── requirements.txt              # 의존성 패키지
+├── run_evaluation.py             # 모델 <-> API 오차 출력 서버
+└── requirements.txt              # 의존성 패키지 (11/23 LGBM 추가)
 ```
 
 ## 🚀 시작하기
