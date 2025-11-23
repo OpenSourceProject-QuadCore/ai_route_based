@@ -6,7 +6,7 @@ API 끊김 현상에 대응하여 머신러닝 기반 예측으로 버스 위치
 
 1. 피처 추가
 
-① 일별 평균 이동시간 (Daily Average Travel Time)
+① 일별 평균 이동시간 (Daily Average Travel Time)  
 
 👉 https://www.data.go.kr/data/15142055/openapi.do#/API%20%EB%AA%A9%EB%A1%9D/getDailyAverageTravelTime
 ```
@@ -162,7 +162,8 @@ delay_ratio
 
 🔟 recent_bus_speed (실시간/최근 30분 속도 평균)
 
-2. arrtime -> 실제 {정류장(A) -> 정류장(B)} 시간을 측정하여 사용
+2. target 변수 변경: arrtime -> time_to_next_stop (arrtime 및 기존 csv는 보조 피처 생성에 사용)
+
 ✅ 1순위: LightGBM (LGBMRegressor)
 
 “과거 → 미래” 순으로 Time-based split 사용
@@ -185,9 +186,7 @@ LabelEncoder 안 쓰고 카테고리 컬럼 그대로 넣어도 됨.
 
 3. 모델 피처 엔지니어링
 
-4. target 변수 변경: arrtime -> time_to_next_stop (arrtime 및 기존 csv는 보조 피처 생성에 사용)
-
-5. 데이터셋 수집 방식 변경: 버스 노선 별 구독 
+4. 데이터셋 수집 방식 변경: 버스 노선 별 구독 
 > arrtime -> 포기: noisy data로 판단. 수집 하려면 가능은 하지만, 굳이임. api 호출 횟수가 늘어서 오버헤드 증가
 
 > time_to_next_stop: noise가 있긴 하지만 크지 않을걸로 예상됨 (30초~1분 정도?)

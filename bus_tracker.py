@@ -22,6 +22,15 @@ class BusInfo:
     nodenm: str
     nodeord: int
     
+    # 예측에 필요한 추가 피처
+    weekday: Optional[str] = None
+    time_slot: Optional[str] = None
+    weather: Optional[str] = None
+    temp: Optional[float] = None
+    humidity: Optional[float] = None
+    rain_mm: Optional[float] = None
+    snow_mm: Optional[float] = None
+    
     # 상태 및 메타 정보
     status: BusStatus = BusStatus.ACTIVE
     last_update: datetime = field(default_factory=datetime.now)
@@ -45,6 +54,15 @@ class BusInfo:
         self.nodeord = int(new_data['nodeord'])
         self.status = BusStatus.ACTIVE
         self.last_update = datetime.now()
+        
+        # 추가 피처 업데이트
+        self.weekday = new_data.get('weekday', self.weekday)
+        self.time_slot = new_data.get('time_slot', self.time_slot)
+        self.weather = new_data.get('weather', self.weather)
+        self.temp = new_data.get('temp', self.temp)
+        self.humidity = new_data.get('humidity', self.humidity)
+        self.rain_mm = new_data.get('rain_mm', self.rain_mm)
+        self.snow_mm = new_data.get('snow_mm', self.snow_mm)
 
 class BusTracker:
     """노선 기반으로 버스를 추적하고, API가 끊기면 위치를 예측하는 클래스"""
@@ -84,7 +102,14 @@ class BusTracker:
                     routeno=data['routeno'],
                     nodeid=data['nodeid'],
                     nodenm=data['nodenm'],
-                    nodeord=int(data['nodeord'])
+                    nodeord=int(data['nodeord']),
+                    weekday=data.get('weekday'),
+                    time_slot=data.get('time_slot'),
+                    weather=data.get('weather'),
+                    temp=data.get('temp'),
+                    humidity=data.get('humidity'),
+                    rain_mm=data.get('rain_mm'),
+                    snow_mm=data.get('snow_mm'),
                 )
         
         # API 응답에 더 이상 나타나지 않는 버스는 추적 목록에서 제거
@@ -137,9 +162,14 @@ class BusTracker:
             "day_of_week": now.weekday(),
             "is_weekend": 1 if now.weekday() >= 5 else 0,
             "is_rush_hour": 1 if now.hour in [7, 8, 9, 17, 18, 19] else 0,
-            # 모델 학습에 사용된 다른 피처들도 필요에 따라 추가
-            # 예: 'temp', 'humidity' 등은 현재 BusInfo에 없으므로, 
-            # process_batch에서 날씨 정보를 BusInfo 객체에 저장하도록 수정 필요.
+            # 추가된 피처들을 BusInfo 객체에서 가져와 사용
+            "weekday": bus.weekday,
+            "time_slot": bus.time_slot,
+            "weather": bus.weather,
+            "temp": bus.temp,
+            "humidity": bus.humidity,
+            "rain_mm": bus.rain_mm,
+            "snow_mm": bus.snow_mm,
         }
         
         try:

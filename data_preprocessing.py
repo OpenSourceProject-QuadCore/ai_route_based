@@ -35,6 +35,7 @@ class BusDataPreprocessor:
         df['is_rush_hour'] = df['hour'].isin([7, 8, 9, 17, 18, 19]).astype(int)
         return df
 
+    # 정류장 사이 이동 시간(target value)
     def calculate_time_between_stops(self, df: pd.DataFrame) -> pd.DataFrame:
         """
         버스별(vehicleno)로 정류장 간 이동 시간을 계산하여 'time_to_next_stop'을 생성합니다.
