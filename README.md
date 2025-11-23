@@ -9,9 +9,13 @@ API 끊김 현상에 대응하여 머신러닝 기반 예측으로 버스 위치
 ① 일별 평균 이동시간 (Daily Average Travel Time)
 
 👉 https://www.data.go.kr/data/15142055/openapi.do#/API%20%EB%AA%A9%EB%A1%9D/getDailyAverageTravelTime
+<<<<<<< HEAD
 ```
 https://apis.data.go.kr/1613000/AverageTravelTime/getDailyAverageTravelTime?serviceKey=YLVSZUu2cKyViYb7n1tFI5EniFS9WlP4zrkPIaBwhS0MqU7oSrb9T4OUuSki8hnELMXYjAAAFIaqcn7nJqTbbQ%3D%3D&pageNo=1&numOfRows=100&opr_ymd=20251011&ctpv_cd=47&sgg_cd=47190&dataType=XML
 ```
+=======
+
+>>>>>>> f6283c9aeafee10b73171f4a81bd56f4c96cbcc2
 노선(routeid) 기준으로 각 경유 구간별 평균 소요 시간을 제공.
 
 예:
@@ -185,6 +189,7 @@ LabelEncoder 안 쓰고 카테고리 컬럼 그대로 넣어도 됨.
 
 3. 모델 피처 엔지니어링
 
+<<<<<<< HEAD
 4. target 변수 변경: arrtime -> time_to_next_stop (arrtime 및 기존 csv는 보조 피처 생성에 사용)
 
 5. 데이터셋 수집 방식 변경: 버스 노선 별 구독 
@@ -208,6 +213,8 @@ LabelEncoder 안 쓰고 카테고리 컬럼 그대로 넣어도 됨.
 ├── run_evaluation.py             # 모델 <-> API 오차 출력 서버
 └── requirements.txt              # 의존성 패키지 (11/23 LGBM 추가)
 ```
+=======
+>>>>>>> f6283c9aeafee10b73171f4a81bd56f4c96cbcc2
 ## 🎯 주요 기능
 
 1. **실시간 버스 추적**: 정류장 변경 시 시간 갱신, 앱 내에서 초 단위 카운트다운
