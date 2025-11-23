@@ -208,22 +208,6 @@ LabelEncoder 안 쓰고 카테고리 컬럼 그대로 넣어도 됨.
 ├── run_evaluation.py             # 모델 <-> API 오차 출력 서버
 └── requirements.txt              # 의존성 패키지 (11/23 LGBM 추가)
 ```
-f4c96cbcc2
-── bus_arrivals.csv              # 원본 데이터 (루트에 위치, 1분 간격 수집)
-├── data/
-│   └── processed_bus_arrivals.csv # 전처리된 데이터 (자동 생성)
-├── models/
-│   └── bus_predictor.pkl         # 학습된 예측 모델 (자동 생성)
-├── data_preprocessing.py         # 데이터 전처리
-├── bus_predictor.py              # 예측 모델
-├── bus_tracker.py                # 버스 추적 및 상태 관리 (11/23 update 함수 보수: 오차 출력)
-├── main.py                       # FastAPI 서버
-├── data_collector.py             # 데이터 수집 스크립트
-├── train_model.py                # 모델 학습 스크립트
-├── run_evaluation.py             # 모델 <-> API 오차 출력 서버
-└── requirements.txt              # 의존성 패키지 (11/23 LGBM 추가)
-```
-
 ## 🚀 시작하기
 
 ### 1. 환경 설정
