@@ -1,44 +1,34 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional
-import pandas as pd
 import asyncio
 from datetime import datetime
 import uvicorn
 
 from bus_tracker import BusTracker
 from bus_predictor import BusArrivalPredictor
-from data_preprocessing import BusDataPreprocessor
 
-app = FastAPI(title="구미 버스 실시간 추적 API")
+app = FastAPI(title="구미 버스 실시간 추적 API (노선 기반)")
 
-# region CORS
-# --------------------------------------------------------
-# CORS
-# --------------------------------------------------------
+# CORS 설정
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"]
+    allow_headers=["*"],
 )
 
-# region GLOBAL
-# --------------------------------------------------------
-# 글로벌 객체
-# --------------------------------------------------------
+# --- 글로벌 객체 ---
 tracker: Optional[BusTracker] = None
 predictor: Optional[BusArrivalPredictor] = None
-historical_data: Optional[pd.DataFrame] = None
 
-# region REQUEST_MODEL
-# --------------------------------------------------------
-# Request Models
-# --------------------------------------------------------
-class BusArrivalData(BaseModel):
-    collection_time: str   # 반드시 서버에 전달됨
+# --- Pydantic 모델 (데이터 스키마) ---
+
+# POST /api/bus-arrival/batch 요청 본문 모델
+class BusLocationData(BaseModel):
+    collection_time: str
     weekday: str
     time_slot: str
     weather: str
@@ -46,211 +36,99 @@ class BusArrivalData(BaseModel):
     humidity: float
     rain_mm: float
     snow_mm: float
-    nodeid: str
-    nodenm: str
     routeid: str
     routeno: str
-    routetp: str
-    arrprevstationcnt: int
-    arrtime: int
-    vehicletp: str
+    vehicleno: str
+    nodeid: str
+    nodenm: str
+    nodeord: int
 
-
-# region RESPONSE_MODEL
-# --------------------------------------------------------
-# Response Model
-# --------------------------------------------------------
+# GET /api/buses 응답 모델
 class BusInfoResponse(BaseModel):
+    vehicleno: str = Field(..., description="버스 차량번호 (고유 ID)")
     routeid: str
     routeno: str
-    nodeid: str
-    nodenm: str
-    arrprevstationcnt: int
-    arrtime: int
-    display_minutes: int
-    display_seconds: int
-    vehicletp: str
-    routetp: str
-    status: str
+    current_nodeid: str = Field(..., description="현재 위치 정류장 ID")
+    current_nodenm: str = Field(..., description="현재 위치 정류장 이름")
+    current_nodeord: int = Field(..., description="현재 위치 정류장 순서")
+    status: str = Field(..., description="상태 (active: 실시간, predicted: 예측)")
     last_update: str
+    predicted_next_stop_nodeid: Optional[str] = Field(None, description="예측 모드 시, 도착 예상 다음 정류장 ID")
+    remaining_time_to_next_stop: Optional[int] = Field(None, description="예측 모드 시, 다음 정류장까지 남은 시간(초)")
 
+# --- 서버 생명주기 이벤트 ---
 
-# region INIT_SEVER
-# --------------------------------------------------------
-# 서버 시작 시 초기화
-# --------------------------------------------------------
 @app.on_event("startup")
 async def startup_event():
-    global tracker, predictor, historical_data
-
+    """서버 시작 시 모델 로드 및 BusTracker 초기화"""
+    global tracker, predictor
     print("=== 서버 초기화 시작 ===")
-
-    # region MODEL_LOAD
-    # -------------------------
-    # 모델 로드
-    # -------------------------
+    
     try:
-        predictor = BusArrivalPredictor()
-        predictor.load("models/bus_predictor.pkl")
+        predictor = BusArrivalPredictor().load("models/bus_predictor.pkl")
         print("✓ 예측 모델 로드 성공")
     except Exception as e:
-        print(f"⚠ 모델 로드 실패: {e}")
+        print(f"⚠ 모델 로드 실패: {e}. 예측 기능 없이 실행됩니다.")
         predictor = None
 
-    # region DATA_LOAD(PAST)
-    # -------------------------
-    # 과거 데이터 로드
-    # -------------------------
-    try:
-        pre = BusDataPreprocessor("bus_arrivals.csv")
-        historical_data = pre.load_data()
-        print(f"✓ 과거 데이터 로드 ({len(historical_data)} rows)")
-    except Exception as e:
-        print(f"⚠ 과거 데이터 로드 실패: {e}")
-        historical_data = None
-
-    # region INIT_BUS_TRACKER
-    # -------------------------
-    # BusTracker 초기화
-    # -------------------------
-    tracker = BusTracker(predictor=predictor, historical_data=historical_data)
+    tracker = BusTracker(predictor=predictor)
     print("✓ BusTracker 초기화 완료")
-
-# region BACKGROUND_WORK
-    # -------------------------
-    # 백그라운드 작업 실행
-    # -------------------------
+    
     asyncio.create_task(background_task_loop())
     print("✓ 백그라운드 작업 시작")
-
     print("=== 초기화 완료 ===")
 
-
-# --------------------------------------------------------
-# 백그라운드 작업
-# collection_time 기준을 사용하든 현재 시각(now) 기준을 사용하든
-# 설계에 맞게 BusTracker 내부 메서드가 이미 정리되어 있음.
-# --------------------------------------------------------
 async def background_task_loop():
+    """백그라운드에서 주기적으로 버스 상태를 업데이트하는 루프"""
     while True:
-
-        if tracker is None:
-            print("⚠ tracker=None, 초기화 대기 중")
-            await asyncio.sleep(2)
-            continue
-
-        try:
-            tracker.check_lost_buses(timeout_seconds=180)
-            tracker.update_predictions()
-            tracker.remove_arrived_buses(threshold_seconds=10)
-
-        except Exception as e:
-            print(f"⚠ 백그라운드 오류: {e}")
-
+        if tracker:
+            try:
+                tracker.check_lost_buses(timeout_seconds=180)
+                tracker.update_predictions()
+            except Exception as e:
+                print(f"⚠ 백그라운드 오류: {e}")
         await asyncio.sleep(10)
 
+# --- API 엔드포인트 ---
 
-# region POST_BUS_DATA(1)
-# --------------------------------------------------------
-# POST: 1개 버스 데이터 수신
-# --------------------------------------------------------
-@app.post("/api/bus-arrival")
-async def receive_bus_data(data: BusArrivalData):
-    if tracker is None:
-        raise HTTPException(500, "트래커 미초기화")
-
-    bus = data.dict()
-
-    # collection_time → datetime 변환
-    try:
-        bus["collection_time"] = datetime.fromisoformat(bus["collection_time"])
-    except Exception:
-        print("⚠ collection_time 파싱 실패 → now()로 대체")
-        bus["collection_time"] = datetime.now()
-
-    tracker.process_new_data(bus)
-    return {"status": "success", "message": "ok"}
-
-
-# region POST_BUS_DATA(2)
-# --------------------------------------------------------
-# POST: 여러 개 수신
-# --------------------------------------------------------
 @app.post("/api/bus-arrival/batch")
-async def receive_bus_data_batch(data_list: List[BusArrivalData]):
-    if tracker is None:
-        raise HTTPException(500, "트래커 미초기화")
+async def receive_bus_data_batch(data_list: List[BusLocationData]):
+    """(새로운 스키마) 노선 기반 버스 위치 데이터 리스트를 수신합니다."""
+    if not tracker:
+        raise HTTPException(503, "서버가 아직 준비되지 않았습니다.")
+    
+    # Pydantic 모델을 dict 리스트로 변환하여 트래커에 전달
+    tracker.process_batch([d.dict() for d in data_list])
+    return {"status": "success", "message": f"{len(data_list)} 건의 데이터 처리 완료"}
 
-    for d in data_list:
-        bus = d.dict()
-        try:
-            bus["collection_time"] = datetime.fromisoformat(bus["collection_time"])
-        except:
-            bus["collection_time"] = datetime.now()
-
-        tracker.process_new_data(bus)
-
-    return {"status": "success", "message": f"{len(data_list)} processed"}
-
-# region GET_BUSES
-# --------------------------------------------------------
-# GET: 전체 버스 조회
-# --------------------------------------------------------
 @app.get("/api/buses", response_model=List[BusInfoResponse])
 async def get_all_buses():
-    if tracker is None:
-        raise HTTPException(500, "트래커 미초기화")
+    """추적 중인 모든 버스의 현재 상태를 반환합니다."""
+    if not tracker:
+        raise HTTPException(503, "서버가 아직 준비되지 않았습니다.")
     return tracker.get_all_buses()
 
-
-# region GET_ROUTES
-# --------------------------------------------------------
-# GET: 노선별 조회
-# --------------------------------------------------------
 @app.get("/api/buses/route/{route_id}", response_model=List[BusInfoResponse])
 async def get_by_route(route_id: str):
-    if tracker is None:
-        raise HTTPException(500, "트래커 미초기화")
+    """특정 노선(route_id)에 해당하는 모든 버스의 상태를 반환합니다."""
+    if not tracker:
+        raise HTTPException(503, "서버가 아직 준비되지 않았습니다.")
+    all_buses = tracker.get_all_buses()
+    return [b for b in all_buses if b["routeid"] == route_id]
 
-    buses = tracker.get_all_buses()
-    return [b for b in buses if b["routeid"] == route_id]
+@app.get("/api/buses/vehicle/{vehicle_no}", response_model=Optional[BusInfoResponse])
+async def get_by_vehicle(vehicle_no: str):
+    """특정 차량번호(vehicle_no)를 가진 버스의 상태를 반환합니다."""
+    if not tracker:
+        raise HTTPException(503, "서버가 아직 준비되지 않았습니다.")
+    all_buses = tracker.get_all_buses()
+    return next((b for b in all_buses if b["vehicleno"] == vehicle_no), None)
 
-
-# region GET_STOPS
-# --------------------------------------------------------
-# GET: 정류장별 조회
-# --------------------------------------------------------
-@app.get("/api/buses/station/{node_id}", response_model=List[BusInfoResponse])
-async def get_by_station(node_id: str):
-    if tracker is None:
-        raise HTTPException(500, "트래커 미초기화")
-
-    buses = tracker.get_all_buses()
-    buses = [b for b in buses if b["nodeid"] == node_id]
-    buses.sort(key=lambda x: x["arrtime"])
-    return buses
-
-
-# region GET_ROUTE_STOPS
-# --------------------------------------------------------
-# GET: 노선+정류장 조회
-# --------------------------------------------------------
-@app.get("/api/buses/route/{route_id}/station/{node_id}",
-         response_model=List[BusInfoResponse])
-async def get_by_route_and_station(route_id: str, node_id: str):
-    if tracker is None:
-        raise HTTPException(500, "트래커 미초기화")
-    return tracker.get_bus_info(route_id, node_id)
-
-
-# region GET_SEVER_STAT
-# --------------------------------------------------------
-# GET: 서버 상태
-# --------------------------------------------------------
 @app.get("/api/status")
 async def get_status():
-    if tracker is None:
-        return {"status": "error", "message": "tracker not initialized"}
+    """서버의 현재 상태와 추적 중인 버스 수를 반환합니다."""
+    if not tracker:
+        return {"status": "initializing", "message": "Tracker not initialized"}
 
     buses = tracker.get_all_buses()
     active = sum(1 for b in buses if b["status"] == "active")
@@ -258,19 +136,17 @@ async def get_status():
 
     return {
         "status": "running",
-        "total_buses": len(buses),
+        "total_buses_tracked": len(buses),
         "active_buses": active,
         "predicted_buses": predicted,
         "predictor_loaded": predictor is not None,
-        "historical_data_loaded": historical_data is not None,
+        "route_map_loaded": bool(tracker.route_map),
         "timestamp": datetime.now().isoformat()
     }
 
-
 @app.get("/")
 async def root():
-    return {"message": "Gumi Real-time Bus API", "docs": "/docs"}
-
+    return {"message": "Gumi Real-time Bus API (Route-based)", "docs": "/docs"}
 
 if __name__ == "__main__":
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)

@@ -1,0 +1,890 @@
+{
+  "GMB8020": [
+    {
+      "nodeid": "GMB26",
+      "nodenm": "경운대학교(구미운전면허센터)",
+      "nodeord": 1
+    },
+    {
+      "nodeid": "GMB23",
+      "nodenm": "경운대학교(구미운전면허센터)출구",
+      "nodeord": 2
+    },
+    {
+      "nodeid": "GMB691",
+      "nodenm": "의우총입구",
+      "nodeord": 3
+    },
+    {
+      "nodeid": "GMB443",
+      "nodenm": "성수리입구(옥계방면)",
+      "nodeord": 4
+    },
+    {
+      "nodeid": "GMB1163",
+      "nodenm": "흥안골 입구",
+      "nodeord": 5
+    },
+    {
+      "nodeid": "GMB616",
+      "nodenm": "옥계대백타운입구(4공단방면)",
+      "nodeord": 6
+    },
+    {
+      "nodeid": "GMB621",
+      "nodenm": "옥계부영아파트앞",
+      "nodeord": 7
+    },
+    {
+      "nodeid": "GMB3",
+      "nodenm": "4공단입구건너(인동농협옥계지점)",
+      "nodeord": 8
+    },
+    {
+      "nodeid": "GMB4",
+      "nodenm": "거상빌딩",
+      "nodeord": 9
+    },
+    {
+      "nodeid": "GMB115",
+      "nodenm": "구포동(구포전원타운방면)",
+      "nodeord": 10
+    },
+    {
+      "nodeid": "GMB117",
+      "nodenm": "구포전원타운건너",
+      "nodeord": 11
+    },
+    {
+      "nodeid": "GMB448",
+      "nodenm": "성원아파트건너",
+      "nodeord": 12
+    },
+    {
+      "nodeid": "GMB565",
+      "nodenm": "엘지이노텍앞",
+      "nodeord": 13
+    },
+    {
+      "nodeid": "GMB162",
+      "nodenm": "효성티앤에스",
+      "nodeord": 14
+    },
+    {
+      "nodeid": "GMB201",
+      "nodenm": "델코전지",
+      "nodeord": 15
+    },
+    {
+      "nodeid": "GMB882",
+      "nodenm": "황상신화아파트건너",
+      "nodeord": 16
+    },
+    {
+      "nodeid": "GMB1160",
+      "nodenm": "인동차고지",
+      "nodeord": 17
+    }
+  ],
+  "GMB19620": [
+    {
+      "nodeid": "GMB26",
+      "nodenm": "경운대학교(구미운전면허센터)",
+      "nodeord": 1
+    },
+    {
+      "nodeid": "GMB23",
+      "nodenm": "경운대학교(구미운전면허센터)출구",
+      "nodeord": 2
+    },
+    {
+      "nodeid": "GMB691",
+      "nodenm": "의우총입구",
+      "nodeord": 3
+    },
+    {
+      "nodeid": "GMB734",
+      "nodenm": "임천리입구(송산리츠빌아파트방면)",
+      "nodeord": 4
+    },
+    {
+      "nodeid": "GMB922",
+      "nodenm": "송산리츠빌아파트앞(선산컨트리클럽방면)",
+      "nodeord": 5
+    },
+    {
+      "nodeid": "GMB434",
+      "nodenm": "선산컨트리클럽(적림리방면)",
+      "nodeord": 6
+    },
+    {
+      "nodeid": "GMB1211",
+      "nodenm": "인덕리(확장단지방면)",
+      "nodeord": 7
+    },
+    {
+      "nodeid": "GMB1050",
+      "nodenm": "인덕중흥S클래스앞",
+      "nodeord": 8
+    },
+    {
+      "nodeid": "GMB1071",
+      "nodenm": "중흥S클래스에코시티",
+      "nodeord": 9
+    },
+    {
+      "nodeid": "GMB1047",
+      "nodenm": "우미린풀하우스정문",
+      "nodeord": 10
+    },
+    {
+      "nodeid": "GMB1040",
+      "nodenm": "우미린센트럴파크앞",
+      "nodeord": 11
+    },
+    {
+      "nodeid": "GMB507",
+      "nodenm": "골드디움아파트",
+      "nodeord": 12
+    },
+    {
+      "nodeid": "GMB509",
+      "nodenm": "신당리(옥계우미린아파트건너방면)",
+      "nodeord": 13
+    },
+    {
+      "nodeid": "GMB978",
+      "nodenm": "육일씨엔에스건너",
+      "nodeord": 14
+    },
+    {
+      "nodeid": "GMB1159",
+      "nodenm": "산동호반베르디움아파트동편",
+      "nodeord": 15
+    },
+    {
+      "nodeid": "GMB1030",
+      "nodenm": "중흥S클래스건너",
+      "nodeord": 16
+    },
+    {
+      "nodeid": "GMB852",
+      "nodenm": "현진아파트앞",
+      "nodeord": 17
+    },
+    {
+      "nodeid": "GMB378",
+      "nodenm": "삼구아파트",
+      "nodeord": 18
+    },
+    {
+      "nodeid": "GMB3",
+      "nodenm": "4공단입구건너(인동농협옥계지점)",
+      "nodeord": 19
+    },
+    {
+      "nodeid": "GMB620",
+      "nodenm": "옥계대우아파트앞",
+      "nodeord": 20
+    },
+    {
+      "nodeid": "GMB505",
+      "nodenm": "신나리아파트",
+      "nodeord": 21
+    },
+    {
+      "nodeid": "GMB626",
+      "nodenm": "옥계중학교앞",
+      "nodeord": 22
+    },
+    {
+      "nodeid": "GMB130",
+      "nodenm": "금오공대입구(금오공대종점방면)",
+      "nodeord": 23
+    },
+    {
+      "nodeid": "GMB132",
+      "nodenm": "금오공대종점",
+      "nodeord": 24
+    },
+    {
+      "nodeid": "GMB131",
+      "nodenm": "금오공대입구(옥계중학교방면)",
+      "nodeord": 25
+    },
+    {
+      "nodeid": "GMB1105",
+      "nodenm": "일이삼철강 건너",
+      "nodeord": 26
+    },
+    {
+      "nodeid": "GMB553",
+      "nodenm": "양호동빈수골(엘지연수원방면)",
+      "nodeord": 27
+    },
+    {
+      "nodeid": "GMB564",
+      "nodenm": "엘지연수원앞",
+      "nodeord": 28
+    },
+    {
+      "nodeid": "GMB580",
+      "nodenm": "예일베어링앞",
+      "nodeord": 29
+    },
+    {
+      "nodeid": "GMB352",
+      "nodenm": "비산보성타운앞",
+      "nodeord": 30
+    },
+    {
+      "nodeid": "GMB350",
+      "nodenm": "비산벽산A",
+      "nodeord": 31
+    },
+    {
+      "nodeid": "GMB356",
+      "nodenm": "비산초등건너",
+      "nodeord": 32
+    },
+    {
+      "nodeid": "GMB995",
+      "nodenm": "비산동행정복지센터건너",
+      "nodeord": 33
+    },
+    {
+      "nodeid": "GMB354",
+      "nodenm": "비산사거리(금오공대아파트건너)",
+      "nodeord": 34
+    },
+    {
+      "nodeid": "GMB741",
+      "nodenm": "신평e편한세상아파트",
+      "nodeord": 35
+    },
+    {
+      "nodeid": "GMB535",
+      "nodenm": "신평중학교입구",
+      "nodeord": 36
+    },
+    {
+      "nodeid": "GMB530",
+      "nodenm": "신평농협",
+      "nodeord": 37
+    },
+    {
+      "nodeid": "GMB528",
+      "nodenm": "강산타운아파트건너",
+      "nodeord": 38
+    },
+    {
+      "nodeid": "GMB89",
+      "nodenm": "구미종합터미널건너",
+      "nodeord": 39
+    },
+    {
+      "nodeid": "GMB804",
+      "nodenm": "터미널네거리(송원고가밑방면)",
+      "nodeord": 40
+    },
+    {
+      "nodeid": "GMB477",
+      "nodenm": "송원고가밑(구미역방면)",
+      "nodeord": 41
+    },
+    {
+      "nodeid": "GMB657",
+      "nodenm": "금오시장 입구",
+      "nodeord": 42
+    },
+    {
+      "nodeid": "GMB137",
+      "nodenm": "원평동 행정복지 센터 앞",
+      "nodeord": 43
+    },
+    {
+      "nodeid": "GMB177",
+      "nodenm": "대구은행앞",
+      "nodeord": 44
+    },
+    {
+      "nodeid": "GMB119",
+      "nodenm": "구미역 전(국민은행)",
+      "nodeord": 45
+    },
+    {
+      "nodeid": "GMB79",
+      "nodenm": "구미역(중앙시장)",
+      "nodeord": 46
+    }
+  ],
+  "GMB96020": [
+    {
+      "nodeid": "GMB26",
+      "nodenm": "경운대학교(구미운전면허센터)",
+      "nodeord": 1
+    },
+    {
+      "nodeid": "GMB23",
+      "nodenm": "경운대학교(구미운전면허센터)출구",
+      "nodeord": 2
+    },
+    {
+      "nodeid": "GMB691",
+      "nodenm": "의우총입구",
+      "nodeord": 3
+    },
+    {
+      "nodeid": "GMB734",
+      "nodenm": "임천리입구(송산리츠빌아파트방면)",
+      "nodeord": 4
+    },
+    {
+      "nodeid": "GMB922",
+      "nodenm": "송산리츠빌아파트앞(선산컨트리클럽방면)",
+      "nodeord": 5
+    },
+    {
+      "nodeid": "GMB434",
+      "nodenm": "선산컨트리클럽(적림리방면)",
+      "nodeord": 6
+    },
+    {
+      "nodeid": "GMB1211",
+      "nodenm": "인덕리(확장단지방면)",
+      "nodeord": 7
+    },
+    {
+      "nodeid": "GMB1050",
+      "nodenm": "인덕중흥S클래스앞",
+      "nodeord": 8
+    },
+    {
+      "nodeid": "GMB1071",
+      "nodenm": "중흥S클래스에코시티",
+      "nodeord": 9
+    },
+    {
+      "nodeid": "GMB1047",
+      "nodenm": "우미린풀하우스정문",
+      "nodeord": 10
+    },
+    {
+      "nodeid": "GMB1040",
+      "nodenm": "우미린센트럴파크앞",
+      "nodeord": 11
+    },
+    {
+      "nodeid": "GMB507",
+      "nodenm": "골드디움아파트",
+      "nodeord": 12
+    },
+    {
+      "nodeid": "GMB509",
+      "nodenm": "신당리(옥계우미린아파트건너방면)",
+      "nodeord": 13
+    },
+    {
+      "nodeid": "GMB978",
+      "nodenm": "육일씨엔에스건너",
+      "nodeord": 14
+    },
+    {
+      "nodeid": "GMB1159",
+      "nodenm": "산동호반베르디움아파트동편",
+      "nodeord": 15
+    },
+    {
+      "nodeid": "GMB1030",
+      "nodenm": "중흥S클래스건너",
+      "nodeord": 16
+    },
+    {
+      "nodeid": "GMB852",
+      "nodenm": "현진아파트앞",
+      "nodeord": 17
+    },
+    {
+      "nodeid": "GMB378",
+      "nodenm": "삼구아파트",
+      "nodeord": 18
+    },
+    {
+      "nodeid": "GMB3",
+      "nodenm": "4공단입구건너(인동농협옥계지점)",
+      "nodeord": 19
+    },
+    {
+      "nodeid": "GMB620",
+      "nodenm": "옥계대우아파트앞",
+      "nodeord": 20
+    },
+    {
+      "nodeid": "GMB505",
+      "nodenm": "신나리아파트",
+      "nodeord": 21
+    },
+    {
+      "nodeid": "GMB626",
+      "nodenm": "옥계중학교앞",
+      "nodeord": 22
+    },
+    {
+      "nodeid": "GMB130",
+      "nodenm": "금오공대입구(금오공대종점방면)",
+      "nodeord": 23
+    },
+    {
+      "nodeid": "GMB132",
+      "nodenm": "금오공대종점",
+      "nodeord": 24
+    },
+    {
+      "nodeid": "GMB131",
+      "nodenm": "금오공대입구(옥계중학교방면)",
+      "nodeord": 25
+    },
+    {
+      "nodeid": "GMB1105",
+      "nodenm": "일이삼철강 건너",
+      "nodeord": 26
+    },
+    {
+      "nodeid": "GMB553",
+      "nodenm": "양호동빈수골(엘지연수원방면)",
+      "nodeord": 27
+    },
+    {
+      "nodeid": "GMB564",
+      "nodenm": "엘지연수원앞",
+      "nodeord": 28
+    },
+    {
+      "nodeid": "GMB160",
+      "nodenm": "LIG넥스원건너",
+      "nodeord": 29
+    },
+    {
+      "nodeid": "GMB452",
+      "nodenm": "세무서4거리",
+      "nodeord": 30
+    },
+    {
+      "nodeid": "GMB808",
+      "nodenm": "평생교육원앞",
+      "nodeord": 31
+    },
+    {
+      "nodeid": "GMB317",
+      "nodenm": "복지상가앞",
+      "nodeord": 32
+    },
+    {
+      "nodeid": "GMB490",
+      "nodenm": "순천향병원앞",
+      "nodeord": 33
+    },
+    {
+      "nodeid": "GMB769",
+      "nodenm": "직물협업단지(태광산업방면)",
+      "nodeord": 34
+    },
+    {
+      "nodeid": "GMB415",
+      "nodenm": "새한단지앞(광평동푸르지오아파트방면)",
+      "nodeord": 35
+    },
+    {
+      "nodeid": "GMB52",
+      "nodenm": "광평동푸르지오아파트앞",
+      "nodeord": 36
+    },
+    {
+      "nodeid": "GMB315",
+      "nodenm": "보성황실2차아파트정문앞",
+      "nodeord": 37
+    },
+    {
+      "nodeid": "GMB1056",
+      "nodenm": "사곡초등학교건너",
+      "nodeord": 38
+    },
+    {
+      "nodeid": "GMB1231",
+      "nodenm": "사곡역",
+      "nodeord": 39
+    },
+    {
+      "nodeid": "GMB403",
+      "nodenm": "사곡보성1차건너",
+      "nodeord": 40
+    },
+    {
+      "nodeid": "GMB400",
+      "nodenm": "상모동신인터빌건너",
+      "nodeord": 41
+    },
+    {
+      "nodeid": "GMB404",
+      "nodenm": "상모동(상모정수도서관건너방면)",
+      "nodeord": 42
+    },
+    {
+      "nodeid": "GMB396",
+      "nodenm": "상모정수도서관건너",
+      "nodeord": 43
+    },
+    {
+      "nodeid": "GMB1158",
+      "nodenm": "새마을운동테마공원건너",
+      "nodeord": 44
+    },
+    {
+      "nodeid": "GMB359",
+      "nodenm": "사곡고등학교건너",
+      "nodeord": 45
+    },
+    {
+      "nodeid": "GMB1184",
+      "nodenm": "이편한세상 금오파크후문건너",
+      "nodeord": 46
+    },
+    {
+      "nodeid": "GMB1157",
+      "nodenm": "e편한세상 금오파크정문건너",
+      "nodeord": 47
+    },
+    {
+      "nodeid": "GMB413",
+      "nodenm": "새마을로(구미여자상업고방면)",
+      "nodeord": 48
+    },
+    {
+      "nodeid": "GMB1235",
+      "nodenm": "새마을로입구(형곡방면)",
+      "nodeord": 49
+    },
+    {
+      "nodeid": "GMB856",
+      "nodenm": "형곡4주공네거리(차병원앞방면)",
+      "nodeord": 50
+    },
+    {
+      "nodeid": "GMB349",
+      "nodenm": "형곡금호어울림건너",
+      "nodeord": 51
+    },
+    {
+      "nodeid": "GMB813",
+      "nodenm": "푸르지오캐슬A단지",
+      "nodeord": 52
+    },
+    {
+      "nodeid": "GMB177",
+      "nodenm": "대구은행앞",
+      "nodeord": 53
+    },
+    {
+      "nodeid": "GMB119",
+      "nodenm": "구미역 전(국민은행)",
+      "nodeord": 54
+    },
+    {
+      "nodeid": "GMB79",
+      "nodenm": "구미역(중앙시장)",
+      "nodeord": 55
+    }
+  ],
+  "GMB1020": [
+    {
+      "nodeid": "GMB2355",
+      "nodenm": "왜관남부",
+      "nodeord": 1
+    },
+    {
+      "nodeid": "GMB2718",
+      "nodenm": "왜관역",
+      "nodeord": 2
+    },
+    {
+      "nodeid": "GMB2356",
+      "nodenm": "왜관북부",
+      "nodeord": 3
+    },
+    {
+      "nodeid": "GMB2431",
+      "nodenm": "칠곡보(창마)",
+      "nodeord": 4
+    },
+    {
+      "nodeid": "GMB2647",
+      "nodenm": "호국평화기념관",
+      "nodeord": 5
+    },
+    {
+      "nodeid": "GMB2424",
+      "nodenm": "중마입구",
+      "nodeord": 6
+    },
+    {
+      "nodeid": "GMB2466",
+      "nodenm": "포남3리반지입구",
+      "nodeord": 7
+    },
+    {
+      "nodeid": "GMB2457",
+      "nodenm": "포남 3리",
+      "nodeord": 8
+    },
+    {
+      "nodeid": "GMB2463",
+      "nodenm": "포남2리입구",
+      "nodeord": 9
+    },
+    {
+      "nodeid": "GMB2458",
+      "nodenm": "포남1리((구)석적읍행정복지센터)",
+      "nodeord": 10
+    },
+    {
+      "nodeid": "GMB2082",
+      "nodenm": "남율강촌",
+      "nodeord": 11
+    },
+    {
+      "nodeid": "GMB2644",
+      "nodenm": "석적행정타운건너",
+      "nodeord": 12
+    },
+    {
+      "nodeid": "GMB2638",
+      "nodenm": "효성해링턴앞",
+      "nodeord": 13
+    },
+    {
+      "nodeid": "GMB2645",
+      "nodenm": "석적행정타운",
+      "nodeord": 14
+    },
+    {
+      "nodeid": "GMB2086",
+      "nodenm": "석적행정복지센터",
+      "nodeord": 15
+    },
+    {
+      "nodeid": "GMB2084",
+      "nodenm": "남율동산마을",
+      "nodeord": 16
+    },
+    {
+      "nodeid": "GMB2535",
+      "nodenm": "한솔입구맞은편",
+      "nodeord": 17
+    },
+    {
+      "nodeid": "GMB2368",
+      "nodenm": "우방신천지타운건너",
+      "nodeord": 18
+    },
+    {
+      "nodeid": "GMB2542",
+      "nodenm": "석적농협",
+      "nodeord": 19
+    },
+    {
+      "nodeid": "GMB2545",
+      "nodenm": "남광하우스토리",
+      "nodeord": 20
+    },
+    {
+      "nodeid": "GMB2422",
+      "nodenm": "중리어울림아파트건너",
+      "nodeord": 21
+    },
+    {
+      "nodeid": "GMB2419",
+      "nodenm": "중리교",
+      "nodeord": 22
+    },
+    {
+      "nodeid": "GMB2397",
+      "nodenm": "장곡중학교입구",
+      "nodeord": 23
+    },
+    {
+      "nodeid": "GMB2399",
+      "nodenm": "장곡초등학교",
+      "nodeord": 24
+    },
+    {
+      "nodeid": "GMB2420",
+      "nodenm": "중리부영아파트",
+      "nodeord": 25
+    },
+    {
+      "nodeid": "GMB2413",
+      "nodenm": "중리",
+      "nodeord": 26
+    },
+    {
+      "nodeid": "GMB2139",
+      "nodenm": "TK케미칼3공장앞",
+      "nodeord": 27
+    },
+    {
+      "nodeid": "GMB2474",
+      "nodenm": "하수종말처리장건너",
+      "nodeord": 28
+    },
+    {
+      "nodeid": "GMB71",
+      "nodenm": "구미레미콘앞",
+      "nodeord": 29
+    },
+    {
+      "nodeid": "GMB562",
+      "nodenm": "SK실트론앞",
+      "nodeord": 30
+    },
+    {
+      "nodeid": "GMB560",
+      "nodenm": "LG디스플레이건너",
+      "nodeord": 31
+    },
+    {
+      "nodeid": "GMB385",
+      "nodenm": "삼성코닝어드밴스앞",
+      "nodeord": 32
+    },
+    {
+      "nodeid": "GMB772",
+      "nodenm": "진미동행정복지센터건너",
+      "nodeord": 33
+    },
+    {
+      "nodeid": "GMB709",
+      "nodenm": "인동정류장(인동중학교방면)",
+      "nodeord": 34
+    },
+    {
+      "nodeid": "GMB711",
+      "nodenm": "인동중학교앞",
+      "nodeord": 35
+    },
+    {
+      "nodeid": "GMB880",
+      "nodenm": "황상동입구(황상현대아파트방면)",
+      "nodeord": 36
+    },
+    {
+      "nodeid": "GMB889",
+      "nodenm": "황상현대아파트앞",
+      "nodeord": 37
+    },
+    {
+      "nodeid": "GMB881",
+      "nodenm": "황상신화아파트앞",
+      "nodeord": 38
+    },
+    {
+      "nodeid": "GMB483",
+      "nodenm": "수도가압장(SK실트론건너방면)",
+      "nodeord": 39
+    },
+    {
+      "nodeid": "GMB751",
+      "nodenm": "SK실트론1공장",
+      "nodeord": 40
+    },
+    {
+      "nodeid": "GMB559",
+      "nodenm": "엘지디스플레이2,3공장",
+      "nodeord": 41
+    },
+    {
+      "nodeid": "GMB85",
+      "nodenm": "구미전자공고입구",
+      "nodeord": 42
+    },
+    {
+      "nodeid": "GMB905",
+      "nodenm": "온페이스에스디씨",
+      "nodeord": 43
+    },
+    {
+      "nodeid": "GMB74",
+      "nodenm": "구미세무서앞",
+      "nodeord": 44
+    },
+    {
+      "nodeid": "GMB46",
+      "nodenm": "공단본부앞",
+      "nodeord": 45
+    },
+    {
+      "nodeid": "GMB831",
+      "nodenm": "LG유니참앞",
+      "nodeord": 46
+    },
+    {
+      "nodeid": "GMB795",
+      "nodenm": "KEC정문",
+      "nodeord": 47
+    },
+    {
+      "nodeid": "GMB260",
+      "nodenm": "롯데마트앞",
+      "nodeord": 48
+    },
+    {
+      "nodeid": "GMB527",
+      "nodenm": "구미경찰서",
+      "nodeord": 49
+    },
+    {
+      "nodeid": "GMB531",
+      "nodenm": "구미IC네거리(구미종합터미널건너방면)",
+      "nodeord": 50
+    },
+    {
+      "nodeid": "GMB89",
+      "nodenm": "구미종합터미널건너",
+      "nodeord": 51
+    },
+    {
+      "nodeid": "GMB804",
+      "nodenm": "터미널네거리(송원고가밑방면)",
+      "nodeord": 52
+    },
+    {
+      "nodeid": "GMB477",
+      "nodenm": "송원고가밑(구미역방면)",
+      "nodeord": 53
+    },
+    {
+      "nodeid": "GMB657",
+      "nodenm": "금오시장 입구",
+      "nodeord": 54
+    },
+    {
+      "nodeid": "GMB137",
+      "nodenm": "원평동 행정복지 센터 앞",
+      "nodeord": 55
+    },
+    {
+      "nodeid": "GMB177",
+      "nodenm": "대구은행앞",
+      "nodeord": 56
+    },
+    {
+      "nodeid": "GMB119",
+      "nodenm": "구미역 전(국민은행)",
+      "nodeord": 57
+    },
+    {
+      "nodeid": "GMB79",
+      "nodenm": "구미역(중앙시장)",
+      "nodeord": 58
+    }
+  ]
+}

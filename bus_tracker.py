@@ -1,333 +1,185 @@
-from datetime import datetime
-from typing import Dict, List
+from datetime import datetime, timedelta
+from typing import Dict, List, Optional
 from dataclasses import dataclass, field
 from enum import Enum
 import os
+import json
 
-
-# region STAT
-# ============================================================
-# 상태 정의
-# ============================================================
 class BusStatus(Enum):
-    ACTIVE = "active"
-    PREDICTED = "predicted"
+    ACTIVE = "active"       # 실시간 API 데이터로 위치 확인
+    PREDICTED = "predicted"   # API 응답이 끊겨 모델로 위치 예측 중
 
-
-# region BUS_INFO
-# ============================================================
-# BusInfo
-# ============================================================
 @dataclass
 class BusInfo:
+    """버스 한 대의 실시간 상태를 저장하는 데이터 클래스 (버스 중심)"""
+    # 기본 정보
+    vehicleno: str
     routeid: str
     routeno: str
+    
+    # 현재 위치 정보
     nodeid: str
     nodenm: str
-    slot: int                   # 앞차 = 0 / 뒤차 = 1 / ...
-    arrprevstationcnt: int
-    arrtime: int
-    vehicletp: str
-    routetp: str
-
-    # 상태
+    nodeord: int
+    
+    # 상태 및 메타 정보
     status: BusStatus = BusStatus.ACTIVE
     last_update: datetime = field(default_factory=datetime.now)
+    
+    # 예측 관련 정보
+    predicted_next_stop_nodeid: Optional[str] = None
+    predicted_time_to_next_stop: Optional[int] = None
+    prediction_base_time: Optional[datetime] = None
 
-    # countdown용
-    initial_arrtime: int = 0
-    last_station_change_time: datetime = field(default_factory=datetime.now)
+    def update(self, new_data: Dict):
+        """새로운 API 데이터로 버스 상태를 업데이트합니다."""
+        # 예측 모드에서 다시 ACTIVE로 전환될 때, 관련 예측 정보 초기화
+        if self.status == BusStatus.PREDICTED:
+            self.predicted_next_stop_nodeid = None
+            self.predicted_time_to_next_stop = None
+            self.prediction_base_time = None
 
-    # meta
-    weekday: str = ""
-    time_slot: str = ""
-    weather: str = ""
-    temp: float = 0.0
-    humidity: float = 0.0
-    rain_mm: float = 0.0
-    snow_mm: float = 0.0
-
-    def __post_init__(self):
-        # 초기 countdown 기준 부여
-        if self.initial_arrtime == 0:
-            self.initial_arrtime = self.arrtime
-
-# region CAL_TIME
-    # ========================================================
-    # 남은 시간 계산 (ACTIVE / PREDICTED 공통)
-    # ========================================================
-    def get_current_arrtime(self) -> int:
-        elapsed = (datetime.now() - self.last_station_change_time).total_seconds()
-        return max(0, self.initial_arrtime - int(elapsed))
-
-# region UPDATE_ACTIVE
-    # ========================================================
-    # ACTIVE 모드 업데이트
-    # ========================================================
-    def update(self, new: dict):
-        # [EVALUATION] If switching from PREDICTED to ACTIVE, log the difference
-        if self.status == BusStatus.PREDICTED and os.getenv("ENABLE_EVALUATION_LOG") == "1":
-            predicted_time = self.get_current_arrtime()
-            actual_time = new["arrtime"]
-            diff = abs(predicted_time - actual_time)
-            print("---")
-            print(f"[Live-Eval] Bus {self.routeno} at {self.nodenm}")
-            print(f"  > Predicted arrival: {predicted_time}s")
-            print(f"  > Actual API arrival:  {actual_time}s")
-            print(f"  > Difference:          {diff}s")
-            print("---")
-
-        now = datetime.now()
-
-        # 정류장 변화 → countdown 리셋
-        if new["arrprevstationcnt"] != self.arrprevstationcnt:
-            self.last_station_change_time = now
-            self.initial_arrtime = new["arrtime"]
-
-        # 필드 업데이트
-        self.arrprevstationcnt = new["arrprevstationcnt"]
-        self.arrtime = new["arrtime"]
-        self.vehicletp = new.get("vehicletp", self.vehicletp)
+        # 위치 및 상태 업데이트
+        self.nodeid = new_data['nodeid']
+        self.nodenm = new_data['nodenm']
+        self.nodeord = int(new_data['nodeord'])
         self.status = BusStatus.ACTIVE
-        self.last_update = now
+        self.last_update = datetime.now()
 
-        # meta
-        for meta in ["weekday", "time_slot", "weather",
-                     "temp", "humidity", "rain_mm", "snow_mm"]:
-            if meta in new:
-                setattr(self, meta, new[meta])
-
-# region BUS_TRACKER
-# ============================================================
-# BusTracker (슬롯 기반 버스 다중 추적)
-# ============================================================
 class BusTracker:
+    """노선 기반으로 버스를 추적하고, API가 끊기면 위치를 예측하는 클래스"""
 
-    def __init__(self, predictor=None, historical_data=None):
+    def __init__(self, predictor=None, route_map_path="data/route_map.json"):
         self.predictor = predictor
-        self.historical_data = historical_data
-        self.buses: Dict[str, BusInfo] = {}  # key: "routeid_nodeid_slot"
-        self.prediction_interval = 60        # 예측 업데이트 간격(초)
+        self.buses: Dict[str, BusInfo] = {}  # Key: vehicleno
+        self.prediction_interval = 60  # 예측 업데이트 간격(초)
+        
+        # 노선별 정류장 순서 정보 로드
+        self.route_map = self._load_route_map(route_map_path)
+        print(f"✓ 총 {len(self.route_map)}개의 노선 맵 로드 완료.")
 
-    # key 생성
-    def _key(self, routeid: str, nodeid: str, slot: int):
-        return f"{routeid}_{nodeid}_{slot}"
+    def _load_route_map(self, path: str) -> Dict:
+        if not os.path.exists(path):
+            print(f"경고: 노선 맵 파일이 없습니다 ({path}). 예측 기능이 제한됩니다.")
+            return {}
+        with open(path, 'r', encoding='utf-8') as f:
+            return json.load(f)
 
-# region EACH_ROW_INPUT
-    # ============================================================
-    # 단일 row 입력 (main.py와 호환)
-    # ============================================================
-    def process_new_data(self, data: dict):
-        """
-        main.py에서 단일 row를 넣어도, 내부에서는 batch처럼 처리
-        """
-        self.process_batch([data])
+    def process_batch(self, batch: List[Dict]):
+        """새로운 데이터 묶음(batch)을 처리하여 버스 상태를 업데이트합니다."""
+        active_vehicles = set()
+        for data in batch:
+            vehicleno = data.get('vehicleno')
+            if not vehicleno:
+                continue
+            
+            active_vehicles.add(vehicleno)
 
-# region PROCESS_BATCH
-    # ============================================================
-    # batch 단위 처리: 동일 timestamp 기준 slot 재배치
-    # ============================================================
-    def process_batch(self, batch: List[dict]):
-        # 1) routeid + nodeid 그룹핑
-        groups = {}
-        for d in batch:
-            key = (d["routeid"], d["nodeid"])
-            groups.setdefault(key, []).append(d)
+            if vehicleno in self.buses:
+                self.buses[vehicleno].update(data)
+            else:
+                self.buses[vehicleno] = BusInfo(
+                    vehicleno=vehicleno,
+                    routeid=data['routeid'],
+                    routeno=data['routeno'],
+                    nodeid=data['nodeid'],
+                    nodenm=data['nodenm'],
+                    nodeord=int(data['nodeord'])
+                )
+        
+        # API 응답에 더 이상 나타나지 않는 버스는 추적 목록에서 제거
+        inactive_vehicles = set(self.buses.keys()) - active_vehicles
+        for vehicleno in inactive_vehicles:
+            del self.buses[vehicleno]
 
-        # 2) 각 그룹에서 arrtime 오름차순으로 slot 재배치
-        for (routeid, nodeid), bus_list in groups.items():
-
-            # arrtime 기준 정렬 → slot = index
-            bus_list.sort(key=lambda x: x["arrtime"])
-
-            # 기존 슬롯들
-            existing_slots = [
-                k for k in self.buses.keys()
-                if k.startswith(f"{routeid}_{nodeid}_")
-            ]
-            existing_count = len(existing_slots)
-
-            # 신규 개수
-            new_count = len(bus_list)
-
-            # ---------- slot 0..N-1 업데이트 ----------
-            for slot, new_data in enumerate(bus_list):
-                key = self._key(routeid, nodeid, slot)
-
-                if key in self.buses:
-                    # 기존 slot → ACTIVE 업데이트
-                    self.buses[key].update(new_data)
-                else:
-                    # 새 BusInfo 생성
-                    self.buses[key] = BusInfo(
-                        routeid=routeid,
-                        routeno=new_data["routeno"],
-                        nodeid=nodeid,
-                        nodenm=new_data["nodenm"],
-                        slot=slot,
-                        arrprevstationcnt=new_data["arrprevstationcnt"],
-                        arrtime=new_data["arrtime"],
-                        vehicletp=new_data["vehicletp"],
-                        routetp=new_data["routetp"],
-                        weekday=new_data["weekday"],
-                        time_slot=new_data["time_slot"],
-                        weather=new_data["weather"],
-                        temp=new_data["temp"],
-                        humidity=new_data["humidity"],
-                        rain_mm=new_data["rain_mm"],
-                        snow_mm=new_data["snow_mm"]
-                    )
-
-            # ---------- slot이 줄어든 경우 → 기존 슬롯 삭제 ----------
-            for old_key in existing_slots:
-                old_slot = int(old_key.split("_")[-1])
-                if old_slot >= new_count:
-                    del self.buses[old_key]
-
-# region ACTIVE_TO_PRED
-    # ============================================================
-    # 오래된 ACTIVE 버스를 → PREDICTED 모드로 전환
-    # ============================================================
     def check_lost_buses(self, timeout_seconds=180):
+        """마지막 업데이트 후 일정 시간이 지난 버스를 'PREDICTED' 상태로 전환합니다."""
         now = datetime.now()
-
-        for key, bus in list(self.buses.items()):
-            if (now - bus.last_update).total_seconds() >= timeout_seconds:
+        for bus in self.buses.values():
+            if bus.status == BusStatus.ACTIVE and (now - bus.last_update).total_seconds() >= timeout_seconds:
+                print(f"  - 버스 '{bus.vehicleno}'가 응답 없음. 예측 모드로 전환합니다.")
                 bus.status = BusStatus.PREDICTED
-                self._predict_bus(bus)
+                self._predict_bus_location(bus)
 
-# region EACH_PRED
-    # ============================================================
-    # 개별 예측 수행
-    # ============================================================
-    def _predict_bus(self, bus: BusInfo):
+    def _predict_bus_location(self, bus: BusInfo):
+        """특정 버스의 다음 정류장 도착 시간을 예측합니다."""
         now = datetime.now()
+        bus.prediction_base_time = now # 예측 기준 시간 기록
 
-        # predictor 없는 경우 → countdown만 갱신
-        if not self.predictor:
-            bus.initial_arrtime = bus.get_current_arrtime()
-            bus.last_station_change_time = now
+        # 1. 다음 정류장 정보 찾기
+        route_stops = self.route_map.get(bus.routeid)
+        if not route_stops:
+            print(f"  - 예측 실패: '{bus.routeid}' 노선 정보가 없습니다.")
             return
 
-        # ML 입력 feature 구성
+        next_stop = next((s for s in route_stops if s['nodeord'] == bus.nodeord + 1), None)
+        
+        if not next_stop:
+            print(f"  - 예측 중단: '{bus.nodenm}' (순서: {bus.nodeord})은(는) 종점입니다.")
+            bus.predicted_next_stop_nodeid = None
+            bus.predicted_time_to_next_stop = None
+            return
+
+        bus.predicted_next_stop_nodeid = next_stop['nodeid']
+
+        # 2. 모델 예측
+        if not self.predictor:
+            # 예측기 없으면 기본값(60초) 사용
+            bus.predicted_time_to_next_stop = 60
+            return
+
         features = {
             "routeid": bus.routeid,
             "nodeid": bus.nodeid,
-            "routetp": bus.routetp,
-            "vehicletp": bus.vehicletp,
-            "arrprevstationcnt": bus.arrprevstationcnt,
-            "weekday": bus.weekday,
-            "time_slot": bus.time_slot,
-            "weather": bus.weather,
-            "temp": bus.temp,
-            "humidity": bus.humidity,
-            "rain_mm": bus.rain_mm,
-            "snow_mm": bus.snow_mm,
+            "nodeord": bus.nodeord,
             "hour": now.hour,
             "minute": now.minute,
             "day_of_week": now.weekday(),
             "is_weekend": 1 if now.weekday() >= 5 else 0,
-            "is_rush_hour": 1 if now.hour in [7,8,9,17,18,19] else 0,
-            "avg_time_per_station": max(1, bus.arrtime) / max(1, bus.arrprevstationcnt)
+            "is_rush_hour": 1 if now.hour in [7, 8, 9, 17, 18, 19] else 0,
+            # 모델 학습에 사용된 다른 피처들도 필요에 따라 추가
+            # 예: 'temp', 'humidity' 등은 현재 BusInfo에 없으므로, 
+            # process_batch에서 날씨 정보를 BusInfo 객체에 저장하도록 수정 필요.
         }
-
-        # ML 예측 + fallback
+        
         try:
-            predicted = self.predictor.predict(features)
+            predicted_time = self.predictor.predict(features)
+            bus.predicted_time_to_next_stop = int(predicted_time)
+            print(f"  - 예측 완료: '{bus.vehicleno}'는 다음 정류장({next_stop['nodenm']})까지 약 {predicted_time:.0f}초 소요 예상.")
         except Exception as e:
-            print(f"[ML 예측 실패 → fallback] {e}")
+            print(f"  - [ML 예측 실패] {e}")
+            bus.predicted_time_to_next_stop = 60 # Fallback
 
-            if self.historical_data is not None:
-                predicted = self.predictor.predict_by_historical_pattern(
-                    self.historical_data,
-                    bus.routeid, bus.nodeid, bus.arrprevstationcnt,
-                    bus.weekday, now.hour
-                )
-            else:
-                predicted = bus.arrprevstationcnt * 60
-
-        # countdown 기준 갱신
-        bus.arrtime = int(predicted)
-        bus.initial_arrtime = bus.arrtime
-        bus.last_station_change_time = now
-
-# region RE_PRED
-    # ============================================================
-    # PREDICTED 모드 버스 → 정해진 주기마다 재예측
-    # ============================================================
     def update_predictions(self):
-        now = datetime.now()
-
-        for key, bus in self.buses.items():
+        """'PREDICTED' 상태인 버스들의 예측을 주기적으로 업데이트합니다."""
+        for bus in self.buses.values():
             if bus.status == BusStatus.PREDICTED:
-                elapsed = (now - bus.last_station_change_time).total_seconds()
-                if elapsed >= self.prediction_interval:
-                    self._predict_bus(bus)
+                # 예측 모드에서는 '시간이 얼마나 흘렀는가'를 보여주는 것이 더 직관적일 수 있음.
+                # 또는, 다음 정류장에 도착했을 것으로 예상되면 그 다음 정류장을 예측하는 고도화도 가능.
+                # 현재 구현에서는 한 번 예측된 값을 유지. 필요 시 주기적 재예측 로직 추가.
+                pass
 
-# region DEL_ARRIVED
-    # ============================================================
-    # 도착한 버스 제거 (arrtime <= threshold)
-    # ============================================================
-    def remove_arrived_buses(self, threshold_seconds=10):
-        to_delete = []
-        for key, bus in self.buses.items():
-            if bus.get_current_arrtime() <= threshold_seconds:
-                to_delete.append(key)
-
-        for k in to_delete:
-            del self.buses[k]
-
-# region ROUTES_STOPS_API
-    # ============================================================
-    # 노선 + 정류장 조회 API와 연동
-    # ============================================================
-    def get_bus_info(self, routeid: str, nodeid: str) -> List[dict]:
+    def get_all_buses(self) -> List[dict]:
+        """API 응답을 위해 모든 버스의 현재 상태를 반환합니다."""
         result = []
         for bus in self.buses.values():
-            if bus.routeid == routeid and bus.nodeid == nodeid:
-                cur = bus.get_current_arrtime()
-                result.append({
-                    "routeid": bus.routeid,
-                    "routeno": bus.routeno,
-                    "nodeid": bus.nodeid,
-                    "nodenm": bus.nodenm,
-                    "slot": bus.slot,
-                    "arrprevstationcnt": bus.arrprevstationcnt,
-                    "arrtime": cur,
-                    "display_minutes": cur // 60,
-                    "display_seconds": cur % 60,
-                    "vehicletp": bus.vehicletp,
-                    "routetp": bus.routetp,
-                    "status": bus.status.value,
-                    "last_update": bus.last_update.isoformat(),
-                })
-
-        # arrtime 오름차순 정렬
-        result.sort(key=lambda x: x["arrtime"])
-        return result
-
-# region GET_BUSES
-    # ============================================================
-    # 전체 버스 조회
-    # ============================================================
-    def get_all_buses(self):
-        result = []
-        for bus in self.buses.values():
-            cur = bus.get_current_arrtime()
-            result.append({
+            record = {
+                "vehicleno": bus.vehicleno,
                 "routeid": bus.routeid,
                 "routeno": bus.routeno,
-                "nodeid": bus.nodeid,
-                "nodenm": bus.nodenm,
-                "slot": bus.slot,
-                "arrprevstationcnt": bus.arrprevstationcnt,
-                "arrtime": cur,
-                "display_minutes": cur // 60,
-                "display_seconds": cur % 60,
-                "vehicletp": bus.vehicletp,
-                "routetp": bus.routetp,
+                "current_nodeid": bus.nodeid,
+                "current_nodenm": bus.nodenm,
+                "current_nodeord": bus.nodeord,
                 "status": bus.status.value,
                 "last_update": bus.last_update.isoformat(),
-            })
-
+                "predicted_next_stop_nodeid": None,
+                "remaining_time_to_next_stop": None,
+            }
+            if bus.status == BusStatus.PREDICTED and bus.prediction_base_time and bus.predicted_time_to_next_stop is not None:
+                elapsed = (datetime.now() - bus.prediction_base_time).total_seconds()
+                remaining = max(0, bus.predicted_time_to_next_stop - int(elapsed))
+                record["predicted_next_stop_nodeid"] = bus.predicted_next_stop_nodeid
+                record["remaining_time_to_next_stop"] = remaining
+            
+            result.append(record)
         return result
