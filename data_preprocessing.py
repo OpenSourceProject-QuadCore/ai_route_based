@@ -1,134 +1,88 @@
 import pandas as pd
 import numpy as np
-from datetime import datetime, timedelta
-from typing import List, Tuple
+from datetime import datetime
 
 class BusDataPreprocessor:
-    """버스 도착 데이터 전처리 클래스"""
+    """버스 위치 데이터 전처리 클래스 (노선 기반)"""
 
-    def __init__(self, csv_path: str = "data/bus_arrivals.csv"):
+    def __init__(self, csv_path: str):
         self.csv_path = csv_path
 
     def load_data(self) -> pd.DataFrame:
         """CSV 데이터 로드"""
-        df = pd.read_csv(self.csv_path)
+        # vehicleno가 문자열로 로드되도록 dtype 명시
+        df = pd.read_csv(self.csv_path, dtype={'vehicleno': str})
         df['collection_time'] = pd.to_datetime(df['collection_time'])
         return df
 
-# region WEATHER_PROCESSING
-    # ------------------------------------------------------
-    # 1. 날씨 보간
-    # ------------------------------------------------------
     def fill_weather_missing(self, df: pd.DataFrame) -> pd.DataFrame:
         """날씨 데이터 결측치를 ±20분 내 forward/backward fill"""
         df = df.sort_values('collection_time').copy()
         weather_cols = ['weather', 'temp', 'humidity', 'rain_mm', 'snow_mm']
-
         for col in weather_cols:
             if col in df.columns:
                 df[col] = df[col].ffill(limit=20)
                 df[col] = df[col].bfill(limit=20)
-
         return df
 
-# region BUS_CLUSTER
-    # ------------------------------------------------------
-    # 2. 버스 여러 대 분리 — 개선된 clustering
-    # ------------------------------------------------------
-    def _cluster_by_time_diff(self, arrtimes: List[int], threshold: int = 180) -> List[List[int]]:
-        """
-        arrtime이 threshold 이상 떨어지면 다른 버스로 간주.
-        → 그룹 시작값 대비 차이를 기준으로 분리.
-        """
-        if not arrtimes:
-            return []
-
-        clusters = [[0]]
-        base_value = arrtimes[0]
-
-        for i in range(1, len(arrtimes)):
-            if arrtimes[i] - base_value >= threshold:
-                clusters.append([i])
-                base_value = arrtimes[i]
-            else:
-                clusters[-1].append(i)
-
-        return clusters
-
-    # ------------------------------------------------------
-    # 3. 여러 대 버스 분리를 정보 손실 없이 적용
-    # ------------------------------------------------------
-    def separate_multiple_buses(self, df: pd.DataFrame) -> pd.DataFrame:
-        """같은 시간/정류장/노선에 여러 대 버스가 있을 때 분리 + bus_index 생성"""
-        result_rows = []
-
-        grouped = df.groupby(['collection_time', 'nodeid', 'routeid'])
-
-        for (_, _nodeid, _routeid), group in grouped:
-            if len(group) == 1:
-                row = group.iloc[0].copy()
-                row['bus_index'] = 0
-                result_rows.append(row)
-                continue
-
-            # arrtime 기준으로 정렬
-            sorted_group = group.sort_values('arrtime').reset_index(drop=True)
-            arr_list = sorted_group['arrtime'].tolist()
-
-            # 개선된 cluster 적용
-            buses = self._cluster_by_time_diff(arr_list)
-
-            for bus_idx, cluster in enumerate(buses):
-                for i in cluster:
-                    row = sorted_group.loc[i].copy()
-                    row['bus_index'] = bus_idx  # 새로운 surrogate id 역할
-                    result_rows.append(row)
-
-        return pd.DataFrame(result_rows).reset_index(drop=True)
-
-# region EXTRA_FEATURE
-    # ------------------------------------------------------
-    # 4. 추가 피처 생성
-    # ------------------------------------------------------
-    def add_features(self, df: pd.DataFrame) -> pd.DataFrame:
+    def add_time_features(self, df: pd.DataFrame) -> pd.DataFrame:
+        """시간 관련 피처 생성"""
         df = df.copy()
         df['hour'] = df['collection_time'].dt.hour
         df['minute'] = df['collection_time'].dt.minute
         df['day_of_week'] = df['collection_time'].dt.dayofweek
         df['is_weekend'] = (df['day_of_week'] >= 5).astype(int)
         df['is_rush_hour'] = df['hour'].isin([7, 8, 9, 17, 18, 19]).astype(int)
-        df['avg_time_per_station'] = df['arrtime'] / (df['arrprevstationcnt'] + 1e-5)
         return df
 
-# region BUS_TRAJECTORY
-    # ------------------------------------------------------
-    # 5. 버스 trajectory 생성 — route + node + bus_index 단위
-    # ------------------------------------------------------
-    def create_bus_trajectory(self, df: pd.DataFrame) -> pd.DataFrame:
-        df = df.sort_values(['routeid', 'nodeid', 'bus_index', 'collection_time']).copy()
+    def calculate_time_between_stops(self, df: pd.DataFrame) -> pd.DataFrame:
+        """
+        버스별(vehicleno)로 정류장 간 이동 시간을 계산하여 'time_to_next_stop'을 생성합니다.
+        """
+        # vehicleno가 없는 데이터는 처리가 불가능하므로 제거
+        df = df.dropna(subset=['vehicleno']).copy()
+        
+        # 버스(vehicleno)와 수집 시간으로 정렬
+        df = df.sort_values(['vehicleno', 'collection_time'])
 
-        group_key = ['routeid', 'nodeid', 'bus_index']
+        # 각 버스에 대해 nodeid가 바뀔 때마다 새로운 블록 번호를 부여
+        df['stop_block'] = (df.groupby('vehicleno')['nodeid'].transform(lambda x: (x != x.shift()).cumsum()))
 
-        df['prev_station'] = df.groupby(group_key)['arrprevstationcnt'].shift(1)
-        df['prev_arrtime'] = df.groupby(group_key)['arrtime'].shift(1)
-        df['prev_time'] = df.groupby(group_key)['collection_time'].shift(1)
+        # 각 블록의 첫 번째 collection_time을 가져옴
+        block_starts = df.groupby(['vehicleno', 'stop_block'])['collection_time'].first()
 
-        df['station_changed'] = (df['arrprevstationcnt'] != df['prev_station']).astype(int)
-        df['time_elapsed'] = (df['collection_time'] - df['prev_time']).dt.total_seconds()
+        # 각 블록의 시작 시간을 한 칸씩 뒤로 밀어 '다음 블록 시작 시간'을 구함
+        next_block_starts = block_starts.shift(-1)
 
+        # 이동 시간 계산 (다음 블록 시작 시간 - 현재 블록 시작 시간)
+        travel_times = (next_block_starts - block_starts).dt.total_seconds()
+
+        # vehicleno가 달라지는 마지막 블록의 travel_time은 NaN이 되므로 제거
+        original_bus_ids = block_starts.index.get_level_values('vehicleno')
+        shifted_bus_ids = next_block_starts.index.get_level_values('vehicleno')
+        travel_times = travel_times[original_bus_ids == shifted_bus_ids]
+
+        # multi-index를 사용하여 원래 DataFrame에 travel_times를 매핑
+        df = df.set_index(['vehicleno', 'stop_block'])
+        df['time_to_next_stop'] = df.index.map(travel_times)
+        df = df.reset_index()
+
+        # 비현실적인 데이터 제거 (e.g., 30분 초과, 10초 미만)
+        df = df[(df['time_to_next_stop'] < 1800) & (df['time_to_next_stop'] > 10)]
+
+        # 임시 컬럼 제거
+        df = df.drop(columns=['stop_block'])
+        
         return df
 
-# region PIPELINE
-    # ------------------------------------------------------
-    # 6. 전체 파이프라인
-    # ------------------------------------------------------
     def prepare_training_data(self, df: pd.DataFrame) -> pd.DataFrame:
+        """전체 데이터 전처리 파이프라인"""
         df = self.fill_weather_missing(df)
-        df = self.separate_multiple_buses(df)
-        df = self.add_features(df)
-        df = self.create_bus_trajectory(df)
+        df = self.add_time_features(df)
+        df = self.calculate_time_between_stops(df)
 
-        # 결측 제거
-        df = df.dropna(subset=['arrtime', 'arrprevstationcnt'])
+        # 최종적으로 사용할 컬럼들에 대해 결측치 제거
+        final_cols = ['time_to_next_stop', 'nodeid', 'routeid', 'hour', 'day_of_week']
+        df = df.dropna(subset=final_cols)
 
         return df

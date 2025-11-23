@@ -2,6 +2,212 @@
 
 API 끊김 현상에 대응하여 머신러닝 기반 예측으로 버스 위치를 계속 추적하는 시스템입니다.
 
+## 🔖 주요 과제
+
+1. 피처 추가
+
+① 일별 평균 이동시간 (Daily Average Travel Time)
+
+👉 https://www.data.go.kr/data/15142055/openapi.do#/API%20%EB%AA%A9%EB%A1%9D/getDailyAverageTravelTime
+```
+https://apis.data.go.kr/1613000/AverageTravelTime/getDailyAverageTravelTime?serviceKey=YLVSZUu2cKyViYb7n1tFI5EniFS9WlP4zrkPIaBwhS0MqU7oSrb9T4OUuSki8hnELMXYjAAAFIaqcn7nJqTbbQ%3D%3D&pageNo=1&numOfRows=100&opr_ymd=20251011&ctpv_cd=47&sgg_cd=47190&dataType=XML
+```
+노선(routeid) 기준으로 각 경유 구간별 평균 소요 시간을 제공.
+
+예:
+
+routeid=123 → “정류장 A→B 평균 140초”, “B→C 평균 90초”…
+
+모델에 넣으면 좋은 피처
+✔ 정류장 간 평균 이동속도/소요시간
+
+avg_segment_travel_time (가장 중요한 피처)
+
+avg_route_speed (노선 전체 속도)
+
+활용 방식
+
+예측하려는 버스가
+현재 “정류장 X에서 Y까지 남았다”면,
+그 구간들의 평균을 합산해 baseline 예측으로 사용할 수 있음.
+
+② 정류장별 탑승 / 하차 / 승객량 (Daily Stop-by Route Trip Volume)
+
+👉 https://www.data.go.kr/data/15142065/openapi.do
+
+제공 데이터
+
+노선 + 정류장별
+
+탑승객 수
+
+하차 인원
+
+특정 시간대 승차량 패턴
+
+✔ 해당 정류장의 혼잡도 지표
+
+stop_boarding_volume (탑승량)
+
+stop_alighting_volume (하차량)
+
+stop_congestion_level = boarding + alighting
+
+✔ 시간대별 승하차 패턴
+
+stop_hourly_volume
+
+stop_rush_factor (해당 시간대 혼잡도 percentile)
+
+혼잡한 정류장은:
+
+버스가 멈추는 시간이 길어짐 → 도착시간이 지연됨
+→ 예측 성능에 직접적 영향.
+
+③ 노선별 총 승객량 / 통행량 (Daily Route Trip Volume)
+
+👉 https://www.data.go.kr/data/15142066/openapi.do
+
+✔ 노선 수준 혼잡도
+
+route_daily_riders
+
+route_peak_riders_hour (가장 붐비는 시간)
+
+route_congestion_factor
+
+혼잡한 노선은 전반적으로 느리게 움직임.
+
+④ 시내 구간별 평균 속도 (교통량 기반)
+
+👉 https://www.data.go.kr/data/15040507/openapi.do
+
+“버스 노선이 지나가는 도로의 평균 차량 속도”
+
+추가 피처
+
+road_segment_speed (정류장 주변 도로 평균 속도)
+
+road_congestion_index (속도 하락폭)
+
+→ 러시아워나 악천후에서 매우 중요한 변수.
+
+⑤ 정류장 시설/환경 정보 (정류장 특성)
+
+👉 https://www.data.go.kr/data/15040463/openapi.do
+
+(정류장 좌표, 유형, 좌회전/교차로 위치 여부 등)
+
+추가 피처
+
+intersection_type (교차로 근처인지)
+
+has_left_turn (좌회전 포함 여부 → 딜레이 큼)
+
+is_transfer_stop (환승 정류장인지 → 탑승 많음)
+
+stop_category (간선/지선/급행 여부)
+
+→ 교차로 & 환승정류장은 평균적으로 오래 걸림.
+
+⑥ 승객 수요/배차 간격 기반 정시성 통계 (노선 정시성)
+
+👉 https://www.data.go.kr/data/15142080/openapi.do
+
+추가 피처
+
+route_headway (해당 시간대 배차 간격)
+
+route_reliability_index (정시성 지표)
+
+배차 간격이 큰 노선은
+버스가 밀려오는 경우가 많아 지연 발생이 잦음.
+
+⑦ 구미시 자체 버스 통계
+
+지금 수집하고 있는 데이터에서도 추가로 만들 수 있는 피처들 하나 더 정리함.
+
+구조 기반 정제된 피처
+
+station_seq (정류장 순번 – 중요!)
+
+segment_avg_speed_recent_30min (근처 버스들의 최근 평균 속도)
+→ 실시간 기반 피처
+
+arrtime_trend_last_5
+→ 같은 노선+정류장 최근 5개 데이터 평균 남은시간
+
+delay_ratio
+→ 예측(arrtime) vs 실제 실도착차이(사후 데이터 필요)
+
+1️⃣ segment_avg_travel_time (정류장→다음 정류장 평균 소요 시간)
+
+2️⃣ stop_hourly_congestion (정류장 시간대별 승하차량)
+
+3️⃣ route_hourly_congestion (노선 시간대별 혼잡 수준)
+
+4️⃣ road_segment_speed (정류장 주변 도로 속도)
+
+5️⃣ station_seq (정류장 순번)
+
+현재 몇 번째 정류장인지 매우 중요
+
+6️⃣ is_transfer_stop (환승 정류장 여부)
+
+7️⃣ route_headway (해당 시간대 배차 간격)
+
+8️⃣ route_reliability_index (정시성 지수)
+
+9️⃣ weather_code_encoded (세분화된 날씨 종류: 악천후/비/눈/안개)
+
+🔟 recent_bus_speed (실시간/최근 30분 속도 평균)
+
+2. arrtime -> 실제 {정류장(A) -> 정류장(B)} 시간을 측정하여 사용
+✅ 1순위: LightGBM (LGBMRegressor)
+
+“과거 → 미래” 순으로 Time-based split 사용
+
+예: 1~20일 학습 / 21~25일 검증
+
+✅ 2순위: XGBoost (XGBRegressor)
+
+LightGBM이랑 비슷한 계열
+
+✅ 3순위: CatBoost (CatBoostRegressor)
+
+카테고리형 피처를 특히 잘 다루는 부스팅 모델.
+
+LabelEncoder 안 쓰고 카테고리 컬럼 그대로 넣어도 됨.
+
+설치/학습 시간 조금 더 무거움.
+
+프로젝트 규모 생각하면 LightGBM으로도 충분히 과제 목표 달성 가능.
+
+3. 모델 피처 엔지니어링
+
+4. target 변수 변경: arrtime -> time_to_next_stop (arrtime 및 기존 csv는 보조 피처 생성에 사용)
+
+5. 데이터셋 수집 방식 변경: 버스 노선 별 구독 
+> arrtime -> 포기: noisy data로 판단. 수집 하려면 가능은 하지만, 굳이임. api 호출 횟수가 늘어서 오버헤드 증가
+> time_to_next_stop: noise가 있긴 하지만 크지 않을걸로 예상됨 (30초~1분 정도?)
+> GMB8020: 경운대 -> 인동 차고지, GMB19620: 경운대 -> 구미역, GMB96020: 경운대 -> 사곡역, GMB1020: 왜관남부->구미역
+
+```
+.
+├── bus_arrivals.csv              # 원본 데이터 (보조 피처 생성에 사용)
+├── data/
+│   └── processed_bus_arrivals.csv # 전처리된 데이터 (보조 피처 생성에 사용)
+├── models/
+│   └── bus_predictor.pkl         # 학습된 예측 모델 (자동 생성)
+├── data_preprocessing.py         # 데이터 전처리 (11/23 time_to_next_stop 피처 생성, arrtime 전처리)
+├── bus_predictor.py              # 예측 모델
+├── bus_tracker.py                # 버스 추적 및 상태 관리 (11/23 update 함수 보수: 오차 출력)
+├── main.py                       # FastAPI 서버
+├── data_collector.py             # 데이터 수집 스크립트
+├── train_model.py                # 모델 학습 스크립트
+├── run_evaluation.py             # 모델 <-> API 오차 출력 서버
+└── requirements.txt              # 의존성 패키지 (11/23 LGBM 추가)
+```
 ## 🎯 주요 기능
 
 1. **실시간 버스 추적**: 정류장 변경 시 시간 갱신, 앱 내에서 초 단위 카운트다운
@@ -20,11 +226,12 @@ API 끊김 현상에 대응하여 머신러닝 기반 예측으로 버스 위치
 │   └── bus_predictor.pkl         # 학습된 예측 모델 (자동 생성)
 ├── data_preprocessing.py         # 데이터 전처리
 ├── bus_predictor.py              # 예측 모델
-├── bus_tracker.py                # 버스 추적 및 상태 관리
+├── bus_tracker.py                # 버스 추적 및 상태 관리 (11/23 update 함수 보수: 오차 출력)
 ├── main.py                       # FastAPI 서버
 ├── data_collector.py             # 데이터 수집 스크립트
 ├── train_model.py                # 모델 학습 스크립트
-└── requirements.txt              # 의존성 패키지
+├── run_evaluation.py             # 모델 <-> API 오차 출력 서버
+└── requirements.txt              # 의존성 패키지 (11/23 LGBM 추가)
 ```
 
 ## 🚀 시작하기

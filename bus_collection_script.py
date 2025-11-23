@@ -7,21 +7,21 @@ import xml.etree.ElementTree as ET
 import time
 from typing import List, Dict, Optional, Any
 
-# region CONFIG
 # ====================================================================
 # API 및 기본 설정
 # ====================================================================
 API_SERVICE_KEY = "YLVSZUu2cKyViYb7n1tFI5EniFS9WlP4zrkPIaBwhS0MqU7oSrb9T4OUuSki8hnELMXYjAAAFIaqcn7nJqTbbQ=="
-CITY_CODE = "37050"  # 경상북도 구미시
-CSV_PATH = "bus_arrivals.csv"
-LOOP_INTERVAL_SECONDS = 60  # 60초마다 데이터 수집
+CITY_CODE = "37050"
+CSV_PATH = "route_based_bus_data.csv" # 새 데이터 파일 경로
+LOOP_INTERVAL_SECONDS = 60
+
+# 추적할 노선 ID 목록
+TARGET_ROUTE_IDS = ['GMB8020', 'GMB19620', 'GMB96020', 'GMB1020']
 
 # 구미시 대표 좌표 (날씨 API용)
 WEATHER_NX = 91
 WEATHER_NY = 107
-# endregion
 
-# region API_FETCHERS
 # ====================================================================
 # API 데이터 비동기 호출 함수
 # ====================================================================
@@ -33,7 +33,6 @@ async def fetch_xml(session: aiohttp.ClientSession, url: str, params: Dict) -> O
             if response.status != 200:
                 print(f"  - Error: API Error: Status {response.status} for URL {response.url}")
                 return None
-            
             content = await response.text()
             return ET.fromstring(content)
     except aiohttp.ClientError as e:
@@ -48,118 +47,53 @@ async def get_weather_data(session: aiohttp.ClientSession) -> Optional[Dict[str,
     url = "http://apis.data.go.kr/1360000/VilageFcstInfoService_2.0/getUltraSrtNcst"
     now = datetime.now()
     base_date = now.strftime('%Y%m%d')
-    # API는 매시 30분에 생성되므로, 현재 시간이 30분 이전이면 이전 시간대를 사용합니다.
-    if now.minute < 30:
-        base_time = (now - timedelta(hours=1)).strftime('%H') + "30"
-    else:
-        base_time = now.strftime('%H') + "30"
-
-    params = {
-        'pageNo': '1',
-        'numOfRows': '1000',
-        'dataType': 'XML',
-        'base_date': base_date,
-        'base_time': base_time,
-        'nx': str(WEATHER_NX),
-        'ny': str(WEATHER_NY)
-    }
-    
+    base_time = (now - timedelta(hours=1)).strftime('%H') + "30" if now.minute < 30 else now.strftime('%H') + "30"
+    params = {'pageNo': '1', 'numOfRows': '1000', 'dataType': 'XML', 'base_date': base_date, 'base_time': base_time, 'nx': str(WEATHER_NX), 'ny': str(WEATHER_NY)}
     xml_root = await fetch_xml(session, url, params)
-    if xml_root is None:
-        return None
-
-    weather_info = {}
-    
-    # 응답 코드 확인
+    if xml_root is None: return None
     result_code = xml_root.findtext('.//resultCode')
     if result_code != '00':
         print(f"  - Error: Weather API Error: {xml_root.findtext('.//resultMsg')} (Code: {result_code})")
         return None
-
+    weather_info = {}
     for item in xml_root.findall('.//item'):
-        category = item.findtext('category')
-        obsr_value = item.findtext('obsrValue')
-        
-        # 기온(T1H), 습도(REH), 강수형태(PTY), 1시간 강수량(RN1), 하늘상태(SKY)
+        category, obsr_value = item.findtext('category'), item.findtext('obsrValue')
         if category == 'T1H': weather_info['temp'] = float(obsr_value)
         elif category == 'REH': weather_info['humidity'] = float(obsr_value)
         elif category == 'PTY': weather_info['pty_code'] = int(obsr_value)
         elif category == 'RN1': weather_info['rain_mm_raw'] = obsr_value
         elif category == 'SKY': weather_info['sky_code'] = int(obsr_value)
-
     return weather_info
 
-
-async def get_all_stations(session: aiohttp.ClientSession) -> List[Dict[str, str]]:
-    """도시의 모든 정류소 목록을 가져옵니다."""
-    url = "http://apis.data.go.kr/1613000/BusSttnInfoInqireService/getSttnNoList"
-    stations = []
-    page_no = 1
-    
-    while True:
-        params = {'cityCode': CITY_CODE, 'pageNo': str(page_no), 'numOfRows': '1000'}
-        xml_root = await fetch_xml(session, url, params)
-        if xml_root is None:
-            break
-            
-        items = xml_root.findall('.//item')
-        if not items:
-            break
-            
-        for item in items:
-            stations.append({
-                'nodeid': item.findtext('nodeid'),
-                'nodenm': item.findtext('nodenm')
-            })
-        page_no += 1
-        
-    return stations
-
-async def get_bus_arrivals(session: aiohttp.ClientSession, station_id: str) -> List[Dict[str, Any]]:
-    """특정 정류소의 버스 도착 정보를 가져옵니다."""
-    url = "http://apis.data.go.kr/1613000/ArvlInfoInqireService/getSttnAcctoArvlPrearngeInfoList"
-    params = {'cityCode': CITY_CODE, 'nodeId': station_id, 'numOfRows': '1000'}
-    
+async def get_bus_locations_for_route(session: aiohttp.ClientSession, route_id: str) -> List[Dict[str, Any]]:
+    """특정 노선의 모든 활성 버스 위치 정보를 가져옵니다."""
+    url = "http://apis.data.go.kr/1613000/BusLcInfoInqireService/getRouteAcctoBusLcList"
+    params = {'cityCode': CITY_CODE, 'routeId': route_id, 'numOfRows': '1000'}
     xml_root = await fetch_xml(session, url, params)
-    if xml_root is None:
-        return []
-
-    arrivals = []
+    if xml_root is None: return []
+    
+    locations = []
     for item in xml_root.findall('.//item'):
-        arrtime_text = item.findtext('arrtime')
-        arrprevstationcnt_text = item.findtext('arrprevstationcnt')
-
-        # arrtime 또는 arrprevstationcnt가 없는 경우, 해당 데이터를 건너뜁니다.
-        if arrtime_text is None or arrprevstationcnt_text is None:
-            continue
-
-        arrivals.append({
-            'routeid': item.findtext('routeid'),
+        locations.append({
+            'routeid': route_id, # 요청한 route_id를 명시적으로 추가
             'routeno': item.findtext('routeno'),
-            'routetp': item.findtext('routetp'),
-            'arrprevstationcnt': int(arrprevstationcnt_text),
-            'arrtime': int(arrtime_text),
-            'vehicletp': item.findtext('vehicletp'),
+            'vehicleno': item.findtext('vehicleno'), # 차량 번호 (고유 ID 역할)
+            'nodeid': item.findtext('nodeid'),
+            'nodenm': item.findtext('nodenm'),
+            'nodeord': item.findtext('nodeord'),
         })
-    return arrivals
-# endregion
+    return locations
 
-# region DATA_PROCESSING
 # ====================================================================
 # 수집 데이터 가공
 # ====================================================================
 def process_weather(weather_data: Optional[Dict]) -> Dict[str, Any]:
-    """날씨 데이터를 CSV 형식에 맞게 가공합니다."""
-    if weather_data is None:
-        return {'weather': 'Unknown', 'temp': -99.0, 'humidity': -1.0, 'rain_mm': 0.0, 'snow_mm': 0.0}
-
+    if weather_data is None: return {'weather': 'Unknown', 'temp': -99.0, 'humidity': -1.0, 'rain_mm': 0.0, 'snow_mm': 0.0}
     processed = {}
-    pty = weather_data.get('pty_code', 0)
-    sky = weather_data.get('sky_code', 0)
-
-    # 1. 날씨 상태 (weather)
-    if pty == 0:  # 강수 없음
+    pty, sky = weather_data.get('pty_code', 0), weather_data.get('sky_code', 0)
+    if pty == 0:
         if sky == 1: processed['weather'] = 'Clear'
+        elif sky == 2: processed['weather'] = 'Partly Cloudy'
         elif sky == 3: processed['weather'] = 'Cloudy'
         elif sky == 4: processed['weather'] = 'Overcast'
         else: processed['weather'] = 'Unknown'
@@ -170,109 +104,70 @@ def process_weather(weather_data: Optional[Dict]) -> Dict[str, Any]:
     elif pty == 6: processed['weather'] = 'Drizzle/Snow'
     elif pty == 7: processed['weather'] = 'Blowing Snow'
     else: processed['weather'] = 'Unknown'
-
-    # 2. 기온, 습도
-    processed['temp'] = weather_data.get('temp', -99.0)
-    processed['humidity'] = weather_data.get('humidity', -1.0)
-    
-    # 3. 강수량 (rain_mm, snow_mm)
+    processed['temp'], processed['humidity'] = weather_data.get('temp', -99.0), weather_data.get('humidity', -1.0)
     rain_raw = weather_data.get('rain_mm_raw', '0')
-    try:
-        rain_val = float(rain_raw) if rain_raw != '강수없음' else 0.0
-    except (ValueError, TypeError):
-        rain_val = 0.0
-
+    try: rain_val = float(rain_raw) if rain_raw != '강수없음' else 0.0
+    except (ValueError, TypeError): rain_val = 0.0
     processed['rain_mm'] = rain_val if pty in [1, 2, 5, 6] else 0.0
     processed['snow_mm'] = rain_val if pty in [3, 2, 6, 7] else 0.0
-    
     return processed
 
 def get_time_slot(hour: int) -> str:
-    """시간대에 따른 문자열을 반환합니다."""
     if 5 <= hour < 12: return 'morning'
     if 12 <= hour < 17: return 'afternoon'
     if 17 <= hour < 21: return 'evening'
     return 'night'
-# endregion
 
-# region CSV_WRITER
 # ====================================================================
 # CSV 파일 저장
 # ====================================================================
 def append_to_csv(data: List[Dict], file_path: str):
-    """데이터 리스트를 DataFrame으로 변환하여 CSV 파일에 추가합니다."""
-    if not data:
-        return
-        
+    if not data: return
     df = pd.DataFrame(data)
-    
-    # 파일이 존재하고 비어있지 않은 경우, 헤더 없이 추가
     file_exists = os.path.exists(file_path) and os.path.getsize(file_path) > 0
     df.to_csv(file_path, mode='a', header=not file_exists, index=False, encoding='utf-8-sig')
-# endregion
 
-# region MAIN_WORKFLOW
 # ====================================================================
 # 메인 실행 로직
 # ====================================================================
 async def collect_and_save_data():
-    """전체 데이터 수집 및 저장 파이프라인"""
+    """노선 기반 버스 위치 데이터 수집 및 저장 파이프라인"""
     start_time = time.time()
     print(f"\n[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] 데이터 수집 시작...")
     
-    CONCURRENT_REQUESTS = 20
-    semaphore = asyncio.Semaphore(CONCURRENT_REQUESTS)
-
+    all_bus_locations = []
     async with aiohttp.ClientSession() as session:
-        
-        async def fetch_arrivals_for_station(station: Dict[str, str]) -> List[Dict[str, Any]]:
-            """세마포어를 사용하여 동시 요청을 제어하는 래퍼 함수"""
-            async with semaphore:
-                # 짧은 지연을 추가하여 서버 부하를 줄입니다.
-                await asyncio.sleep(0.05)
-                return await get_bus_arrivals(session, station['nodeid'])
-
-        # 1. 날씨 정보 수집 및 가공
+        # 1. 날씨 정보 수집
         raw_weather = await get_weather_data(session)
         weather_info = process_weather(raw_weather)
         print(f"  - 날씨 정보 수집: {weather_info['weather']}, {weather_info['temp']}°C")
 
-        # 2. 모든 정류소 목록 가져오기
-        stations = await get_all_stations(session)
-        if not stations:
-            print("  - Error: 정류소 목록을 가져오지 못했습니다. 수집을 중단합니다.")
-            return
-        print(f"  - 전체 정류소 {len(stations)}개 목록 확보.")
-
-        # 3. 각 정류소별 버스 도착 정보 수집 (동시성 제어)
-        all_arrivals = []
+        # 2. 각 노선별 버스 위치 정보 동시 수집
+        tasks = [get_bus_locations_for_route(session, route_id) for route_id in TARGET_ROUTE_IDS]
+        results = await asyncio.gather(*tasks)
+        
         now = datetime.now()
         collection_time_iso = now.isoformat()
-        current_weekday = now.strftime('%a') # 'Mon', 'Tue', ...
+        current_weekday = now.strftime('%a')
         current_time_slot = get_time_slot(now.hour)
 
-        tasks = [fetch_arrivals_for_station(s) for s in stations]
-        results = await asyncio.gather(*tasks)
-
-        for station, arrival_list in zip(stations, results):
-            for arrival in arrival_list:
+        for route_locations in results:
+            for loc in route_locations:
                 full_record = {
                     'collection_time': collection_time_iso,
                     'weekday': current_weekday,
                     'time_slot': current_time_slot,
                     **weather_info,
-                    'nodeid': station['nodeid'],
-                    'nodenm': station['nodenm'],
-                    **arrival
+                    **loc # 'routeid', 'routeno', 'vehicleno', 'nodeid', 'nodenm', 'nodeord' 포함
                 }
-                all_arrivals.append(full_record)
+                all_bus_locations.append(full_record)
     
-    # 4. CSV 파일에 저장
-    if all_arrivals:
-        append_to_csv(all_arrivals, CSV_PATH)
-        print(f"  - {len(all_arrivals)}건의 버스 도착 정보를 CSV에 저장했습니다.")
+    # 3. CSV 파일에 저장
+    if all_bus_locations:
+        append_to_csv(all_bus_locations, CSV_PATH)
+        print(f"  - {len(all_bus_locations)}건의 버스 위치 정보를 CSV에 저장했습니다.")
     else:
-        print("  - 수집된 버스 도착 정보가 없습니다.")
+        print("  - 수집된 버스 위치 정보가 없습니다.")
         
     end_time = time.time()
     print(f"  - 수집 완료. (총 소요 시간: {end_time - start_time:.2f}초)")
@@ -289,4 +184,3 @@ if __name__ == "__main__":
         asyncio.run(main_loop())
     except KeyboardInterrupt:
         print("\n프로그램을 종료합니다.")
-# endregion

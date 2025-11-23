@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
 """
-버스 도착 예측 모델 학습 스크립트
+버스 도착 예측 모델 학습 스크립트 (노선 기반)
 """
 
 import os
 import sys
-from datetime import datetime
 
 from data_preprocessing import BusDataPreprocessor
 from bus_predictor import BusArrivalPredictor
@@ -13,29 +12,26 @@ from bus_predictor import BusArrivalPredictor
 
 def main():
     print("=" * 60)
-    print("구미 버스 도착 예측 모델 학습")
+    print("구미 버스 도착 예측 모델 학습 (노선 기반)")
     print("=" * 60)
     
-    # region PATH
     # 경로 설정
-    data_path = "bus_arrivals.csv"
+    data_path = "route_based_bus_data.csv"
+    processed_path = "data/processed_route_based_bus_data.csv"
     model_path = "models/bus_predictor.pkl"
     
-    # region CREATE_DIR
     # 디렉토리 생성
     os.makedirs("models", exist_ok=True)
     os.makedirs("data", exist_ok=True)
     
-    # region DATA_DEBUGGING
     # 1. 데이터 확인
     if not os.path.exists(data_path):
         print(f"❌ 데이터 파일이 없습니다: {data_path}")
-        print("   bus_arrivals.csv 파일을 먼저 준비해주세요.")
+        print("   `python bus_collection_script.py`를 먼저 실행하여 데이터를 수집해주세요.")
         sys.exit(1)
     
     print(f"\n✓ 데이터 파일 확인: {data_path}")
     
-    # region PREPROCESSING
     # 2. 데이터 전처리
     print("\n" + "=" * 60)
     print("STEP 1: 데이터 전처리")
@@ -49,19 +45,16 @@ def main():
     
     print("\n전처리 실행 중...")
     print("  - 날씨 결측치 보간")
-    print("  - 중복 버스 분리")
-    print("  - 피처 생성")
-    print("  - 버스 궤적 추적")
+    print("  - 시간 피처 생성")
+    print("  - 정류장 간 이동 시간 계산 (Target 생성)")
     
     processed_df = preprocessor.prepare_training_data(df)
     print(f"✓ 전처리 완료: {len(processed_df):,} rows")
     
     # 전처리된 데이터 저장
-    processed_path = "data/processed_bus_arrivals.csv"
     processed_df.to_csv(processed_path, index=False)
     print(f"✓ 전처리 데이터 저장: {processed_path}")
     
-    # region MODEL_TRAINING
     # 3. 모델 학습
     print("\n" + "=" * 60)
     print("STEP 2: 모델 학습")
@@ -70,7 +63,6 @@ def main():
     predictor = BusArrivalPredictor(model_path)
     predictor.train(processed_df)
     
-    # region SAVE_MODEL
     # 4. 모델 저장
     print("\n" + "=" * 60)
     print("STEP 3: 모델 저장")
@@ -78,20 +70,17 @@ def main():
     
     predictor.save(model_path)
     
-    # region TEST_MODEL
     # 5. 모델 테스트
     print("\n" + "=" * 60)
     print("STEP 4: 모델 테스트")
     print("=" * 60)
     
-    # 샘플 데이터로 예측 테스트
+    # 새로운 스키마에 맞는 샘플 데이터로 예측 테스트
     test_cases = [
         {
-            'routeid': 'GMB19010',
-            'nodeid': 'GMB132',
-            'routetp': '일반버스',
-            'vehicletp': '일반차량',
-            'arrprevstationcnt': 8,
+            'routeid': 'GMB19620',
+            'nodeid': 'GMB53',
+            'nodeord': 25,
             'weekday': 'Thu',
             'time_slot': 'afternoon',
             'weather': 'Clear',
@@ -104,17 +93,14 @@ def main():
             'day_of_week': 3,
             'is_weekend': 0,
             'is_rush_hour': 0,
-            'avg_time_per_station': 78.25
         },
         {
-            'routeid': 'GMB19210',
-            'nodeid': 'GMB130',
-            'routetp': '좌석버스',
-            'vehicletp': '일반차량',
-            'arrprevstationcnt': 6,
+            'routeid': 'GMB8020',
+            'nodeid': 'GMB231',
+            'nodeord': 10,
             'weekday': 'Mon',
             'time_slot': 'morning',
-            'weather': 'Clear',
+            'weather': 'Cloudy',
             'temp': 18.0,
             'humidity': 45.0,
             'rain_mm': 0.0,
@@ -124,7 +110,6 @@ def main():
             'day_of_week': 0,
             'is_weekend': 0,
             'is_rush_hour': 1,
-            'avg_time_per_station': 112.0
         }
     ]
     
@@ -133,15 +118,12 @@ def main():
         try:
             prediction = predictor.predict(test)
             print(f"\n테스트 {i}:")
-            print(f"  노선: {test['routeid']} ({test['routetp']})")
-            print(f"  정류장: {test['nodeid']}")
-            print(f"  남은 정류장: {test['arrprevstationcnt']}개")
+            print(f"  노선: {test['routeid']}, 정류장: {test['nodeid']} (순서: {test['nodeord']})")
             print(f"  시간대: {test['weekday']} {test['hour']}:{test['minute']:02d}")
-            print(f"  예측 도착 시간: {prediction:.0f}초 ({prediction/60:.1f}분)")
+            print(f"  예측된 다음 정류장까지 소요 시간: {prediction:.0f}초 ({prediction/60:.1f}분)")
         except Exception as e:
             print(f"\n테스트 {i} 실패: {e}")
     
-    # region END
     # 6. 완료
     print("\n" + "=" * 60)
     print("학습 완료!")
