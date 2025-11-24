@@ -15,7 +15,7 @@ class BusInfo:
     # 기본 정보
     vehicleno: str
     routeid: str
-    routeno: str
+    routenm: str
     
     # 현재 위치 정보
     nodeid: str
@@ -99,7 +99,7 @@ class BusTracker:
                 self.buses[vehicleno] = BusInfo(
                     vehicleno=vehicleno,
                     routeid=data['routeid'],
-                    routeno=data['routeno'],
+                    routenm=data['routenm'],
                     nodeid=data['nodeid'],
                     nodenm=data['nodenm'],
                     nodeord=int(data['nodeord']),
@@ -196,7 +196,7 @@ class BusTracker:
             record = {
                 "vehicleno": bus.vehicleno,
                 "routeid": bus.routeid,
-                "routeno": bus.routeno,
+                "routenm": bus.routenm,
                 "current_nodeid": bus.nodeid,
                 "current_nodenm": bus.nodenm,
                 "current_nodeord": bus.nodeord,

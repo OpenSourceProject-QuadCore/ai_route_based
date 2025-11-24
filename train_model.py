@@ -8,6 +8,11 @@ import sys
 
 from data_preprocessing import BusDataPreprocessor
 from bus_predictor import BusArrivalPredictor
+from segment_avg_travel_time import (
+    get_daily_avg_travel_time_with_cache,
+    add_area_avg_travel_time_feature,
+)
+
 
 
 def main():
@@ -50,6 +55,12 @@ def main():
     
     processed_df = preprocessor.prepare_training_data(df)
     print(f"✓ 전처리 완료: {len(processed_df):,} rows")
+        
+    # --- NEW: 국토부 평균 통행시간 기반 area-level 피처 추가 ---
+    print("\n[추가 피처] 평균 통행시간(area_avg_travel_time) 생성 중...")
+    daily_avg_data = get_daily_avg_travel_time_with_cache()  # 어제 날짜 기준
+    processed_df = add_area_avg_travel_time_feature(processed_df, daily_avg_data)
+    print("✓ area_avg_travel_time 컬럼 추가 완료")
     
     # 전처리된 데이터 저장
     processed_df.to_csv(processed_path, index=False)

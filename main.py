@@ -37,7 +37,7 @@ class BusLocationData(BaseModel):
     rain_mm: float
     snow_mm: float
     routeid: str
-    routeno: str
+    routenm: str
     vehicleno: str
     nodeid: str
     nodenm: str
@@ -47,7 +47,7 @@ class BusLocationData(BaseModel):
 class BusInfoResponse(BaseModel):
     vehicleno: str = Field(..., description="버스 차량번호 (고유 ID)")
     routeid: str
-    routeno: str
+    routenm: str
     current_nodeid: str = Field(..., description="현재 위치 정류장 ID")
     current_nodenm: str = Field(..., description="현재 위치 정류장 이름")
     current_nodeord: int = Field(..., description="현재 위치 정류장 순서")

@@ -58,8 +58,10 @@ class BusArrivalPredictor:
         # nodeord (정류장 순서)를 중요한 피처로 추가
         feature_cols = [
             'hour', 'minute', 'day_of_week', 'is_weekend', 'is_rush_hour',
-            'temp', 'humidity', 'rain_mm', 'snow_mm', 'nodeord'
+            'temp', 'humidity', 'rain_mm', 'snow_mm',
+            'nodeord', 'area_avg_travel_time',
         ]
+
 
         encoded_cols = [col for col in df.columns if col.endswith("_encoded")]
         feature_cols.extend(encoded_cols)

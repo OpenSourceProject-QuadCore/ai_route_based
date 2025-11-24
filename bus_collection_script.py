@@ -76,7 +76,7 @@ async def get_bus_locations_for_route(session: aiohttp.ClientSession, route_id: 
     for item in xml_root.findall('.//item'):
         locations.append({
             'routeid': route_id, # 요청한 route_id를 명시적으로 추가
-            'routeno': item.findtext('routeno'),
+            'routenm': item.findtext('routenm'),
             'vehicleno': item.findtext('vehicleno'), # 차량 번호 (고유 ID 역할)
             'nodeid': item.findtext('nodeid'),
             'nodenm': item.findtext('nodenm'),
@@ -88,29 +88,77 @@ async def get_bus_locations_for_route(session: aiohttp.ClientSession, route_id: 
 # 수집 데이터 가공
 # ====================================================================
 def process_weather(weather_data: Optional[Dict]) -> Dict[str, Any]:
-    if weather_data is None: return {'weather': 'Unknown', 'temp': -99.0, 'humidity': -1.0, 'rain_mm': 0.0, 'snow_mm': 0.0}
-    processed = {}
-    pty, sky = weather_data.get('pty_code', 0), weather_data.get('sky_code', 0)
+    """
+    기상청 초단기실황(PTY, SKY) 코드 기반으로 안정적인 날씨 레이블 생성.
+
+    PTY (강수형태):
+      0: 없음
+      1: 비
+      2: 비/눈
+      3: 눈
+      5: 빗방울
+      6: 빗방울/눈날림
+      7: 눈날림
+
+    SKY (하늘상태):
+      1: 맑음
+      3: 구름많음
+      4: 흐림
+    """
+    if weather_data is None:
+        return {
+            'weather': 'Unknown',
+            'temp': -99.0,
+            'humidity': -1.0,
+            'rain_mm': 0.0,
+            'snow_mm': 0.0,
+        }
+
+    processed: Dict[str, Any] = {}
+
+    pty = int(weather_data.get('pty_code', 0))
+    sky = weather_data.get('sky_code', None)
+    if sky is not None:
+        try:
+            sky = int(sky)
+        except ValueError:
+            sky = None
+
+    # 1) 강수형태(PTY)를 먼저 본다 (실측값이므로 우선순위 높음)
     if pty == 0:
-        if sky == 1: processed['weather'] = 'Clear'
-        elif sky == 2: processed['weather'] = 'Partly Cloudy'
-        elif sky == 3: processed['weather'] = 'Cloudy'
-        elif sky == 4: processed['weather'] = 'Overcast'
-        else: processed['weather'] = 'Unknown'
-    elif pty == 1: processed['weather'] = 'Rain'
-    elif pty == 2: processed['weather'] = 'Rain/Snow'
-    elif pty == 3: processed['weather'] = 'Snow'
-    elif pty == 5: processed['weather'] = 'Drizzle'
-    elif pty == 6: processed['weather'] = 'Drizzle/Snow'
-    elif pty == 7: processed['weather'] = 'Blowing Snow'
-    else: processed['weather'] = 'Unknown'
-    processed['temp'], processed['humidity'] = weather_data.get('temp', -99.0), weather_data.get('humidity', -1.0)
+        # 2) 비/눈이 안 오면 하늘 상태(SKY)로 분류
+        if sky == 1:
+            processed['weather'] = 'Clear'
+        elif sky in (3, 4):
+            processed['weather'] = 'Cloudy'
+        else:
+            # SKY 정보가 없거나 알 수 없으면 맑음으로 처리 (Unknown 최소화)
+            processed['weather'] = 'Clear'
+    elif pty in (1, 5):
+        processed['weather'] = 'Rain'
+    elif pty in (2, 6):
+        processed['weather'] = 'Rain/Snow'
+    elif pty in (3, 7):
+        processed['weather'] = 'Snow'
+    else:
+        processed['weather'] = 'Unknown'
+
+    # 숫자 피처
+    processed['temp'] = float(weather_data.get('temp', -99.0))
+    processed['humidity'] = float(weather_data.get('humidity', -1.0))
+
     rain_raw = weather_data.get('rain_mm_raw', '0')
-    try: rain_val = float(rain_raw) if rain_raw != '강수없음' else 0.0
-    except (ValueError, TypeError): rain_val = 0.0
-    processed['rain_mm'] = rain_val if pty in [1, 2, 5, 6] else 0.0
-    processed['snow_mm'] = rain_val if pty in [3, 2, 6, 7] else 0.0
+    try:
+        rain_val = float(rain_raw) if rain_raw != '강수없음' else 0.0
+    except (ValueError, TypeError):
+        rain_val = 0.0
+
+    # PTY에 따라 비/눈 분리
+    processed['rain_mm'] = rain_val if pty in (1, 2, 4, 5, 6) else 0.0
+    processed['snow_mm'] = rain_val if pty in (2, 3, 6, 7) else 0.0
+
     return processed
+
 
 def get_time_slot(hour: int) -> str:
     if 5 <= hour < 12: return 'morning'
@@ -158,7 +206,7 @@ async def collect_and_save_data():
                     'weekday': current_weekday,
                     'time_slot': current_time_slot,
                     **weather_info,
-                    **loc # 'routeid', 'routeno', 'vehicleno', 'nodeid', 'nodenm', 'nodeord' 포함
+                    **loc # 'routeid', 'routenm', 'vehicleno', 'nodeid', 'nodenm', 'nodeord' 포함
                 }
                 all_bus_locations.append(full_record)
     
