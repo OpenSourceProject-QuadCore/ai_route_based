@@ -21,8 +21,6 @@ def run_in_eval_mode():
     os.environ["ENABLE_EVALUATION_LOG"] = "1"
 
     # 메인 FastAPI 애플리케이션 실행
-    # uvicorn.run()은 문자열 경로를 사용하는 것이 일반적이며,
-    # 이렇게 하면 reload 기능도 정상적으로 동작합니다.
     uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
 
 if __name__ == "__main__":

@@ -4,10 +4,19 @@ from dataclasses import dataclass, field
 from enum import Enum
 import os
 import json
+import pandas as pd
+
+# 학습/예측 피처 동기화를 위해 train_model.py와 동일한 소스에서 피처 로직 가져오기
+from segment_avg_travel_time import (
+    get_daily_avg_travel_time_with_cache,
+    compute_global_average_travel_time,
+)
+
 
 class BusStatus(Enum):
     ACTIVE = "active"       # 실시간 API 데이터로 위치 확인
     PREDICTED = "predicted"   # API 응답이 끊겨 모델로 위치 예측 중
+
 
 @dataclass
 class BusInfo:
@@ -64,17 +73,33 @@ class BusInfo:
         self.rain_mm = new_data.get('rain_mm', self.rain_mm)
         self.snow_mm = new_data.get('snow_mm', self.snow_mm)
 
+
 class BusTracker:
     """노선 기반으로 버스를 추적하고, API가 끊기면 위치를 예측하는 클래스"""
 
-    def __init__(self, predictor=None, route_map_path="data/route_map.json"):
+    def __init__(self,
+                 predictor=None,
+                 route_map_path="data/route_map.json",
+                 congestion_features_path="route_congestion_features.csv"):
         self.predictor = predictor
         self.buses: Dict[str, BusInfo] = {}  # Key: vehicleno
         self.prediction_interval = 60  # 예측 업데이트 간격(초)
-        
-        # 노선별 정류장 순서 정보 로드
+
+        # --- 정적/준-정적 피처 로딩 ---
+        # 1. 노선별 정류장 순서 정보 로드
         self.route_map = self._load_route_map(route_map_path)
         print(f"✓ 총 {len(self.route_map)}개의 노선 맵 로드 완료.")
+
+        # 2. 노선별 혼잡도 피처 로드
+        self.congestion_features = self._load_congestion_features(congestion_features_path)
+        if self.congestion_features is not None:
+            print(f"✓ 총 {len(self.congestion_features)}개의 노선 혼잡도 피처 로드 완료.")
+
+        # 3. 지역 일일 평균 통행시간 피처 로드 (API 호출/캐시 사용)
+        daily_avg_data = get_daily_avg_travel_time_with_cache()
+        self.area_avg_travel_time = compute_global_average_travel_time(daily_avg_data.get("items", []))
+        if self.area_avg_travel_time is not None:
+            print(f"✓ 지역 평균 통행시간 피처 로드 완료: {self.area_avg_travel_time:.2f}")
 
     def _load_route_map(self, path: str) -> Dict:
         if not os.path.exists(path):
@@ -82,6 +107,15 @@ class BusTracker:
             return {}
         with open(path, 'r', encoding='utf-8') as f:
             return json.load(f)
+
+    def _load_congestion_features(self, path: str) -> Optional[pd.DataFrame]:
+        """노선별 혼잡도(route_cgst) 피처를 CSV에서 로드"""
+        if not os.path.exists(path):
+            print(f"경고: 노선 혼잡도 피처 파일이 없습니다 ({path}).")
+            return None
+        df = pd.read_csv(path)
+        # 빠른 조회를 위해 routeid를 인덱스로 설정
+        return df.set_index("routeid")
 
     def process_batch(self, batch: List[Dict]):
         """새로운 데이터 묶음(batch)을 처리하여 버스 상태를 업데이트합니다."""
@@ -147,13 +181,14 @@ class BusTracker:
 
         bus.predicted_next_stop_nodeid = next_stop['nodeid']
 
-        # 2. 모델 예측
+        # 2. 모델 예측에 필요한 피처 구성
         if not self.predictor:
             # 예측기 없으면 기본값(60초) 사용
             bus.predicted_time_to_next_stop = 60
             return
 
         features = {
+            # 실시간으로 수집되는 기본 피처
             "routeid": bus.routeid,
             "nodeid": bus.nodeid,
             "nodeord": bus.nodeord,
@@ -162,7 +197,7 @@ class BusTracker:
             "day_of_week": now.weekday(),
             "is_weekend": 1 if now.weekday() >= 5 else 0,
             "is_rush_hour": 1 if now.hour in [7, 8, 9, 17, 18, 19] else 0,
-            # 추가된 피처들을 BusInfo 객체에서 가져와 사용
+            # BusInfo 객체에 저장된 환경 피처
             "weekday": bus.weekday,
             "time_slot": bus.time_slot,
             "weather": bus.weather,
@@ -171,6 +206,23 @@ class BusTracker:
             "rain_mm": bus.rain_mm,
             "snow_mm": bus.snow_mm,
         }
+
+        # 3. 정적/준-정적 피처 추가 (학습 시점과 동기화)
+        # 3-1. 지역 평균 통행시간
+        features["area_avg_travel_time"] = self.area_avg_travel_time or 0.0
+
+        # 3-2. 노선 혼잡도
+        if self.congestion_features is not None:
+            try:
+                cgst_stats = self.congestion_features.loc[bus.routeid]
+                features["route_cgst_mean"] = cgst_stats["route_cgst_mean"]
+                features["route_cgst_std"] = cgst_stats["route_cgst_std"]
+                features["route_cgst_max"] = cgst_stats["route_cgst_max"]
+            except KeyError:
+                # 혼잡도 정보가 없는 노선인 경우, 전체 평균값으로 채우기 (train_model.py와 동일한 논리)
+                features["route_cgst_mean"] = self.congestion_features["route_cgst_mean"].mean()
+                features["route_cgst_std"] = 0.0
+                features["route_cgst_max"] = 0.0
         
         try:
             predicted_time = self.predictor.predict(features)

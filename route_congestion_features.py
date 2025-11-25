@@ -3,7 +3,7 @@
 route_congestion_features.py
 
 1) TAGO 노선 정보(getRouteInfoIem)를 사용해서
-   - 우리 쪽 routeid(GMBxxxx) → 노선번호(routenm), 기점/종점 이름을 가져옴.
+   - routeid(GMBxxxx) → 노선번호(routenm), 기점/종점 이름을 가져옴.
 
 2) 국토부 정류장 마스터 CSV에서
    - 기점/종점 정류장 이름으로 sttn_id 후보를 찾음.
@@ -206,12 +206,11 @@ def build_routeid_to_rte_id_mapping(
     TAGO 노선정보(routeId → routeno, 기점/종점명)와
     노선 마스터 CSV(routes_master)를 이용해서
 
-        우리 시스템의 routeid(GMBxxxx) → rte_id(노선아이디)
+    routeid(GMBxxxx) → rte_id(노선아이디)
 
     매핑을 만든다.
 
-    ⭐ 여기서는 더 이상 sttn_id(정류장ID)를 사용하지 않고,
-       '노선번호 + 기점/종점 정류장 명'만으로 매칭한다.
+    '노선번호 + 기점/종점 정류장 명'만으로 매칭한다.
     """
 
     # 노선 마스터 CSV 컬럼명 (네가 준 헤더 기준)
@@ -264,7 +263,7 @@ def build_routeid_to_rte_id_mapping(
 
         if cand2.empty:
             # 기점/종점 완전 일치는 안 나와도,
-            # 그래도 노선번호는 맞는 후보가 여러 개일 수 있음 → 첫 번째라도 사용하자 (로그 남기고)
+            # 그래도 노선번호는 맞는 후보가 여러 개일 수 있음 → 첫 번째라도 사용
             print(f"[주의] routeId={routeid} routeno={routeno} "
                   f"({start_name}→{end_name})와 기점/종점명이 완전히 일치하는 행을 찾지 못했습니다. "
                   f"노선번호 {routeno} 후보 중 첫 row를 사용합니다.")
@@ -360,7 +359,7 @@ def compute_route_congestion_features(
 ) -> Dict[str, Any]:
     """
     단일 노선(rte_id)의 혼잡도 raw item 리스트에서
-    간단한 통계 피처를 계산한다.
+    간단한 통계 피처를 계산.
 
     예시 피처:
         - route_cgst_mean: cgst 전체 평균
@@ -433,7 +432,7 @@ def main():
                 stops_df = stops_df.rename(columns={cand: "sttn_nm"})
                 break
 
-    # 그래도 없으면 에러 한 번 내주기
+    # 그래도 없으면 에러
     for required in ["sttn_id", "sttn_nm"]:
         if required not in stops_df.columns:
             raise RuntimeError(
@@ -460,7 +459,7 @@ def main():
         try:
             items = fetch_route_congestion_items(rte_id=rte_id, opr_ymd=opr_ymd)
             feat = compute_route_congestion_features(rte_id, items)
-            feat["routeid"] = routeid  # 우리 시스템의 routeid도 같이 기록
+            feat["routeid"] = routeid  # routeid도 같이 기록
             feature_rows.append(feat)
         except Exception as e:
             print(f"[경고] routeId={routeid}, rte_id={rte_id} 혼잡도 계산 실패: {e}")

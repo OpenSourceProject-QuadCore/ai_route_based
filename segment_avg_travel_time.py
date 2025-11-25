@@ -17,6 +17,7 @@ import os
 import json
 from datetime import datetime, timedelta
 from typing import List, Dict, Any, Optional
+import pandas as pd
 
 import aiohttp
 import asyncio
@@ -215,9 +216,6 @@ def get_daily_avg_travel_time_with_cache(
 # 피처 병합 (간단 버전: area-level 평균값으로만 사용)
 # ---------------------------------------------------------------------
 
-import pandas as pd  # 아래 병합 함수에서 사용
-
-
 def compute_global_average_travel_time(
     items: List[Dict[str, Any]],
     value_field_candidates: Optional[List[str]] = None,
@@ -238,7 +236,6 @@ def compute_global_average_travel_time(
 
     if value_field_candidates is None:
         # 여기서는 추측 가능한 필드 이름 후보만 넣어둠.
-        # 실제 API 스키마 보고 수정하는 것을 권장.
         value_field_candidates = [
             "avgTrvlTm",
             "avg_trvl_tm",

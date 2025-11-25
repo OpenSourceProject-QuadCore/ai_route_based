@@ -8,7 +8,7 @@ from typing import List, Dict, Optional
 # ====================================================================
 # API 및 기본 설정
 # ====================================================================
-API_SERVICE_KEY = "YLVSZUu2cKyViYb7n1tFI5EniFS9WlP4zrkPIaBwhS0MqU7oSrb9T4OUuSki8hnELMXYjAAAFIaqcn7nJqTbbQ=="
+API_SERVICE_KEY = os.getenv("BUS_API_SERVICE_KEY") or os.getenv("DATA_GO_KR_SERVICE_KEY")
 CITY_CODE = "37050"
 TARGET_ROUTE_IDS = ['GMB8020', 'GMB19620', 'GMB96020', 'GMB1020']
 OUTPUT_PATH = "data/route_map.json"
