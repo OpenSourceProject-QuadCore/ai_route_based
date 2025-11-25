@@ -5,6 +5,7 @@
 
 import os
 import sys
+import pandas as pd
 
 from data_preprocessing import BusDataPreprocessor
 from bus_predictor import BusArrivalPredictor
@@ -61,6 +62,28 @@ def main():
     daily_avg_data = get_daily_avg_travel_time_with_cache()  # 어제 날짜 기준
     processed_df = add_area_avg_travel_time_feature(processed_df, daily_avg_data)
     print("✓ area_avg_travel_time 컬럼 추가 완료")
+    
+        # === 정적 피처: 노선 혼잡도 피처 merge ===
+    congestion_path = "route_congestion_features.csv"
+    if os.path.exists(congestion_path):
+        print("\n정적 피처 병합: 노선 혼잡도(route_cgst_mean) 추가 중...")
+        congestion_df = pd.read_csv(congestion_path)
+
+        # routeid 기준으로 merge
+        processed_df = processed_df.merge(
+            congestion_df[["routeid", "route_cgst_mean", "route_cgst_std", "route_cgst_max"]],
+            on="routeid",
+            how="left"
+        )
+
+        # NaN 처리(Fill) — 10번 노선처럼 혼잡도 없는 노선 대비용
+        processed_df["route_cgst_mean"] = processed_df["route_cgst_mean"].fillna(processed_df["route_cgst_mean"].mean())
+        processed_df["route_cgst_std"] = processed_df["route_cgst_std"].fillna(0.0)
+        processed_df["route_cgst_max"] = processed_df["route_cgst_max"].fillna(0.0)
+
+        print("✓ 혼잡도 피처 병합 완료.")
+    else:
+        print("\n⚠ route_congestion_features.csv 파일을 찾을 수 없어 혼잡도 피처를 건너뜁니다.")
     
     # 전처리된 데이터 저장
     processed_df.to_csv(processed_path, index=False)
