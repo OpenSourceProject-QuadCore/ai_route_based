@@ -157,13 +157,25 @@ def get_cache_path(opr_ymd: str) -> str:
 
 def load_cached_daily_avg_travel_time(opr_ymd: str) -> Optional[List[Dict[str, Any]]]:
     """
-    캐시 파일이 있으면 로드해서 반환, 없으면 None.
+    캐시 파일이 있으면 로드해서 'items' 리스트를 반환, 없으면 None.
     """
     cache_path = get_cache_path(opr_ymd)
     if not os.path.exists(cache_path):
         return None
-    with open(cache_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(cache_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            # 캐시된 JSON에 'items' 키가 있는지 확인하고 해당 리스트를 반환
+            if isinstance(data, dict) and "items" in data:
+                return data["items"]
+            # 호환성: 예전 포맷으로 리스트만 저장된 경우
+            elif isinstance(data, list):
+                return data
+            else:
+                return None
+    except (json.JSONDecodeError, IOError):
+        # 파일이 깨졌거나 읽을 수 없는 경우
+        return None
 
 
 def save_cached_daily_avg_travel_time(opr_ymd: str, items: List[Dict[str, Any]]) -> None:

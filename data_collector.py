@@ -28,7 +28,7 @@ class BusDataCollector:
             if self.last_mtime is not None and mtime == self.last_mtime:
                 return []
             self.last_mtime = mtime
-            df = pd.read_csv(self.csv_path, dtype={'vehicleno': str})
+            df = pd.read_csv(self.csv_path, dtype={'vehicleno': str, 'routenm': str})
             if self.last_position < len(df):
                 new_df = df.iloc[self.last_position:].copy()
                 self.last_position = len(df)
@@ -55,7 +55,9 @@ class BusDataCollector:
                         result = await resp.json()
                         print(f"✓ {len(data)}건 전송: {result.get('message')}")
                     else:
+                        error_details = await resp.text()
                         print(f"✗ API 상태코드 오류: {resp.status}")
+                        print(f"  - 서버 응답: {error_details}")
         except Exception as e:
             print(f"✗ 전송 오류: {e}")
 
@@ -79,7 +81,7 @@ async def simulate_realtime_data(csv_path: str, api_url: str, speed_multiplier: 
     if not os.path.exists(csv_path):
         print(f"CSV 없음: {csv_path}")
         return
-    df = pd.read_csv(csv_path, dtype={'vehicleno': str})
+    df = pd.read_csv(csv_path, dtype={'vehicleno': str, 'routenm': str})
     df['collection_time'] = pd.to_datetime(df['collection_time'])
     df = df.sort_values('collection_time')
     print(f"=== 시뮬레이션 시작 ({speed_multiplier}x) ===")
@@ -100,7 +102,9 @@ async def simulate_realtime_data(csv_path: str, api_url: str, speed_multiplier: 
                     if resp.status == 200:
                         print(f"[{cur_time}] {len(batch)}건 전송 완료")
                     else:
+                        error_details = await resp.text()
                         print(f"[{cur_time}] API 오류: {resp.status}")
+                        print(f"  - 서버 응답: {error_details}")
             except Exception as e:
                 print(f"전송 오류: {e}")
             if idx < len(df):
