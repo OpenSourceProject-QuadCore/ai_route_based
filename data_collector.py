@@ -31,6 +31,12 @@ class BusDataCollector:
             df = pd.read_csv(self.csv_path, dtype={'vehicleno': str, 'routenm': str})
             if self.last_position < len(df):
                 new_df = df.iloc[self.last_position:].copy()
+                # 필수 필드(nodeid, nodenm, nodeord)가 누락된 행 필터링
+                initial_rows = len(new_df)
+                new_df.dropna(subset=['nodeid', 'nodenm', 'nodeord'], inplace=True)
+                if len(new_df) < initial_rows:
+                    print(f"  - 경고: {initial_rows - len(new_df)}개의 행이 필수 필드 누락으로 필터링되었습니다.")
+
                 self.last_position = len(df)
             else:
                 return []
@@ -82,6 +88,13 @@ async def simulate_realtime_data(csv_path: str, api_url: str, speed_multiplier: 
         print(f"CSV 없음: {csv_path}")
         return
     df = pd.read_csv(csv_path, dtype={'vehicleno': str, 'routenm': str})
+    
+    # 시뮬레이션 시작 전, 필수 필드가 누락된 모든 행을 필터링
+    initial_rows = len(df)
+    df.dropna(subset=['nodeid', 'nodenm', 'nodeord'], inplace=True)
+    if len(df) < initial_rows:
+        print(f"  - 경고: 시뮬레이션 데이터 중 {initial_rows - len(df)}개의 행이 필수 필드 누락으로 필터링되었습니다.")
+    
     df['collection_time'] = pd.to_datetime(df['collection_time'])
     df = df.sort_values('collection_time')
     print(f"=== 시뮬레이션 시작 ({speed_multiplier}x) ===")

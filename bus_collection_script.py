@@ -13,7 +13,7 @@ from typing import List, Dict, Optional, Any
 API_SERVICE_KEY = "YLVSZUu2cKyViYb7n1tFI5EniFS9WlP4zrkPIaBwhS0MqU7oSrb9T4OUuSki8hnELMXYjAAAFIaqcn7nJqTbbQ=="
 CITY_CODE = "37050"
 CSV_PATH = "route_based_bus_data.csv" # 새 데이터 파일 경로
-LOOP_INTERVAL_SECONDS = 60
+LOOP_INTERVAL_SECONDS = 30
 
 # 추적할 노선 ID 목록
 TARGET_ROUTE_IDS = ['GMB8020', 'GMB19620', 'GMB96020', 'GMB1020']

@@ -196,11 +196,11 @@ def save_cached_daily_avg_travel_time(opr_ymd: str, items: List[Dict[str, Any]])
     print(f"✓ 평균통행시간 캐시 저장 완료: {cache_path}")
 
 
-def get_daily_avg_travel_time_with_cache(
+async def get_daily_avg_travel_time_with_cache(
     opr_ymd: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
-    캐시를 고려하여 일별 평균통행시간 데이터를 가져온다.
+    캐시를 고려하여 일별 평균통행시간 데이터를 가져온다. (비동기)
 
     반환 형태:
     {
@@ -217,8 +217,8 @@ def get_daily_avg_travel_time_with_cache(
         return {"opr_ymd": opr_ymd, "items": cached}
 
     print(f"※ 캐시 없음, API 호출: opr_ymd={opr_ymd}")
-    items: List[Dict[str, Any]] = asyncio.run(
-        fetch_daily_average_travel_time(opr_ymd=opr_ymd)
+    items: List[Dict[str, Any]] = await fetch_daily_average_travel_time(
+        opr_ymd=opr_ymd
     )
     save_cached_daily_avg_travel_time(opr_ymd, items)
     return {"opr_ymd": opr_ymd, "items": items}

@@ -71,7 +71,7 @@ async def startup_event():
         print(f"⚠ 모델 로드 실패: {e}. 예측 기능 없이 실행됩니다.")
         predictor = None
 
-    tracker = BusTracker(predictor=predictor)
+    tracker = await BusTracker.create(predictor=predictor)
     print("✓ BusTracker 초기화 완료")
     
     asyncio.create_task(background_task_loop())
