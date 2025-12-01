@@ -65,7 +65,7 @@ async def startup_event():
     print("=== 서버 초기화 시작 ===")
     
     try:
-        predictor = BusArrivalPredictor().load("models/bus_predictor.pkl")
+        predictor = BusArrivalPredictor().load("models")
         print("✓ 예측 모델 로드 성공")
     except Exception as e:
         print(f"⚠ 모델 로드 실패: {e}. 예측 기능 없이 실행됩니다.")

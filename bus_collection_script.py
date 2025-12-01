@@ -10,7 +10,7 @@ from typing import List, Dict, Optional, Any
 # ====================================================================
 # API 및 기본 설정
 # ====================================================================
-API_SERVICE_KEY = "YLVSZUu2cKyViYb7n1tFI5EniFS9WlP4zrkPIaBwhS0MqU7oSrb9T4OUuSki8hnELMXYjAAAFIaqcn7nJqTbbQ=="
+API_SERVICE_KEY = os.getenv("BUS_API_SERVICE_KEY") or os.getenv("DATA_GO_KR_SERVICE_KEY")
 CITY_CODE = "37050"
 CSV_PATH = "route_based_bus_data.csv" # 새 데이터 파일 경로
 LOOP_INTERVAL_SECONDS = 30

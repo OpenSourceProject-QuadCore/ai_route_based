@@ -239,264 +239,134 @@ class BusTracker:
             if vehicleno in self.buses:
                 del self.buses[vehicleno]
 
-        def check_lost_buses(self, timeout_seconds=180):
+    def check_lost_buses(self, timeout_seconds=180):
+        """마지막 업데이트 후 일정 시간이 지난 버스를 'PREDICTED' 상태로 전환합니다."""
+        now = datetime.now()
+        for bus in self.buses.values():
+            if bus.status == BusStatus.ACTIVE and (now - bus.last_update).total_seconds() >= timeout_seconds:
+                print(f"  - 버스 '{bus.vehicleno}' ({bus.routenm}번)가 응답 없음. 예측 모드로 전환합니다.")
+                bus.status = BusStatus.PREDICTED
+                self._predict_bus_location(bus)
 
-            """마지막 업데이트 후 일정 시간이 지난 버스를 'PREDICTED' 상태로 전환합니다."""
+    def _get_prediction_features(self, bus: BusInfo) -> Dict:
+        """예측에 필요한 공통 피처 딕셔너리를 생성합니다."""
+        now = datetime.now()
+        features = {
+            "routeid": bus.routeid,
+            "nodeid": bus.nodeid,
+            "nodeord": bus.nodeord,
+            "hour": now.hour,
+            "minute": now.minute,
+            "day_of_week": now.weekday(),
+            "is_weekend": 1 if now.weekday() >= 5 else 0,
+            "is_rush_hour": 1 if now.hour in [7, 8, 9, 17, 18, 19] else 0,
+            "weekday": bus.weekday,
+            "time_slot": bus.time_slot,
+            "weather": bus.weather,
+            "temp": bus.temp,
+            "humidity": bus.humidity,
+            "rain_mm": bus.rain_mm,
+            "snow_mm": bus.snow_mm,
+        }
+        features["area_avg_travel_time"] = self.area_avg_travel_time or 0.0
+        if self.congestion_features is not None:
+            try:
+                cgst_stats = self.congestion_features.loc[bus.routeid]
+                features["route_cgst_mean"] = cgst_stats["route_cgst_mean"]
+                features["route_cgst_std"] = cgst_stats["route_cgst_std"]
+                features["route_cgst_max"] = cgst_stats["route_cgst_max"]
+            except KeyError:
+                features["route_cgst_mean"] = self.congestion_features["route_cgst_mean"].mean()
+                features["route_cgst_std"] = 0.0
+                features["route_cgst_max"] = 0.0
+        return features
 
-            now = datetime.now()
+    def _predict_bus_location(self, bus: BusInfo):
+        """[데이터 단절 시] 특정 버스의 다음 정류장 도착 시간을 예측합니다."""
+        bus.prediction_base_time = datetime.now()
+        
+        route_stops = self.route_map.get(bus.routeid)
+        if not route_stops: return
+        next_stop = next((s for s in route_stops if int(s['nodeord']) == bus.nodeord + 1), None)
+        
+        if not next_stop:
+            print(f"  - 예측 중단: '{bus.nodenm}' (순서: {bus.nodeord})은(는) 종점입니다.")
+            bus.predicted_next_stop_nodeid = None
+            bus.predicted_time_to_next_stop = None
+            return
 
-            for bus in self.buses.values():
+        bus.predicted_next_stop_nodeid = next_stop['nodeid']
+        
+        if not self.predictor:
+            bus.predicted_time_to_next_stop = 60
+            return
 
-                if bus.status == BusStatus.ACTIVE and (now - bus.last_update).total_seconds() >= timeout_seconds:
+        features = self._get_prediction_features(bus)
+        try:
+            predicted_time = self.predictor.predict(features)
+            bus.predicted_time_to_next_stop = int(predicted_time)
+            print(f"  - 예측 완료: '{bus.vehicleno}' ({bus.routenm}번)는 다음 정류장({next_stop['nodenm']})까지 약 {predicted_time:.0f}초 소요 예상.")
+        except Exception as e:
+            print(f"  - [ML 예측 실패] {e}")
+            bus.predicted_time_to_next_stop = 60
 
-                    print(f"  - 버스 '{bus.vehicleno}' ({bus.routenm}번)가 응답 없음. 예측 모드로 전환합니다.")
+    def _predict_shadow(self, bus: BusInfo):
+        """[실시간 상시 평가용] 특정 버스의 다음 정류장 도착 시간을 예측하고 기록합니다."""
+        bus.shadow_prediction_base_time = bus.collection_time # 데이터의 타임스탬프를 기준 시간으로 저장
+        
+        route_stops = self.route_map.get(bus.routeid)
+        if not route_stops: return
+        next_stop = next((s for s in route_stops if int(s['nodeord']) == bus.nodeord + 1), None)
 
-                    bus.status = BusStatus.PREDICTED
+        if not next_stop:
+            bus.shadow_prediction_target_nodeid = None
+            bus.shadow_predicted_time_to_next_stop = None
+            return
+        
+        bus.shadow_prediction_target_nodeid = next_stop['nodeid']
 
-                    self._predict_bus_location(bus)
+        if not self.predictor:
+            bus.shadow_predicted_time_to_next_stop = 60
+            return
+        
+        features = self._get_prediction_features(bus)
+        try:
+            predicted_time = self.predictor.predict(features)
+            bus.shadow_predicted_time_to_next_stop = int(predicted_time)
+            print(f"  [실시간 예측] 버스 {bus.vehicleno} ({bus.routenm}번): '{bus.nodenm}' -> '{next_stop['nodenm']}' 구간을 약 {predicted_time:.0f}초로 예측.")
+        except Exception as e:
+            print(f"  - [ML 실시간 예측 실패] {e}")
+            bus.shadow_predicted_time_to_next_stop = None
+            bus.shadow_prediction_target_nodeid = None
 
-    
+    def update_predictions(self):
+        """'PREDICTED' 상태인 버스들의 예측을 주기적으로 업데이트합니다."""
+        for bus in self.buses.values():
+            if bus.status == BusStatus.PREDICTED:
+                pass
 
-        def _get_prediction_features(self, bus: BusInfo) -> Dict:
-
-            """예측에 필요한 공통 피처 딕셔너리를 생성합니다."""
-
-            now = datetime.now()
-
-            features = {
-
+    def get_all_buses(self) -> List[dict]:
+        """API 응답을 위해 모든 버스의 현재 상태를 반환합니다."""
+        result = []
+        for bus in self.buses.values():
+            record = {
+                "vehicleno": bus.vehicleno,
                 "routeid": bus.routeid,
-
-                "nodeid": bus.nodeid,
-
-                "nodeord": bus.nodeord,
-
-                "hour": now.hour,
-
-                "minute": now.minute,
-
-                "day_of_week": now.weekday(),
-
-                "is_weekend": 1 if now.weekday() >= 5 else 0,
-
-                "is_rush_hour": 1 if now.hour in [7, 8, 9, 17, 18, 19] else 0,
-
-                "weekday": bus.weekday,
-
-                "time_slot": bus.time_slot,
-
-                "weather": bus.weather,
-
-                "temp": bus.temp,
-
-                "humidity": bus.humidity,
-
-                "rain_mm": bus.rain_mm,
-
-                "snow_mm": bus.snow_mm,
-
+                "routenm": bus.routenm,
+                "current_nodeid": bus.nodeid,
+                "current_nodenm": bus.nodenm,
+                "current_nodeord": bus.nodeord,
+                "status": bus.status.value,
+                "last_update": bus.last_update.isoformat(),
+                "predicted_next_stop_nodeid": None,
+                "remaining_time_to_next_stop": None,
             }
-
-            features["area_avg_travel_time"] = self.area_avg_travel_time or 0.0
-
-            if self.congestion_features is not None:
-
-                try:
-
-                    cgst_stats = self.congestion_features.loc[bus.routeid]
-
-                    features["route_cgst_mean"] = cgst_stats["route_cgst_mean"]
-
-                    features["route_cgst_std"] = cgst_stats["route_cgst_std"]
-
-                    features["route_cgst_max"] = cgst_stats["route_cgst_max"]
-
-                except KeyError:
-
-                    features["route_cgst_mean"] = self.congestion_features["route_cgst_mean"].mean()
-
-                    features["route_cgst_std"] = 0.0
-
-                    features["route_cgst_max"] = 0.0
-
-            return features
-
-    
-
-        def _predict_bus_location(self, bus: BusInfo):
-
-            """[데이터 단절 시] 특정 버스의 다음 정류장 도착 시간을 예측합니다."""
-
-            bus.prediction_base_time = datetime.now()
-
+            if bus.status == BusStatus.PREDICTED and bus.prediction_base_time and bus.predicted_time_to_next_stop is not None:
+                elapsed = (datetime.now() - bus.prediction_base_time).total_seconds()
+                remaining = max(0, bus.predicted_time_to_next_stop - int(elapsed))
+                record["predicted_next_stop_nodeid"] = bus.predicted_next_stop_nodeid
+                record["remaining_time_to_next_stop"] = remaining
             
-
-            route_stops = self.route_map.get(bus.routeid)
-
-            if not route_stops: return
-
-            next_stop = next((s for s in route_stops if int(s['nodeord']) == bus.nodeord + 1), None)
-
-            
-
-            if not next_stop:
-
-                print(f"  - 예측 중단: '{bus.nodenm}' (순서: {bus.nodeord})은(는) 종점입니다.")
-
-                bus.predicted_next_stop_nodeid = None
-
-                bus.predicted_time_to_next_stop = None
-
-                return
-
-    
-
-            bus.predicted_next_stop_nodeid = next_stop['nodeid']
-
-            
-
-            if not self.predictor:
-
-                bus.predicted_time_to_next_stop = 60
-
-                return
-
-    
-
-            features = self._get_prediction_features(bus)
-
-            try:
-
-                predicted_time = self.predictor.predict(features)
-
-                bus.predicted_time_to_next_stop = int(predicted_time)
-
-                print(f"  - 예측 완료: '{bus.vehicleno}' ({bus.routenm}번)는 다음 정류장({next_stop['nodenm']})까지 약 {predicted_time:.0f}초 소요 예상.")
-
-            except Exception as e:
-
-                print(f"  - [ML 예측 실패] {e}")
-
-                bus.predicted_time_to_next_stop = 60
-
-    
-
-        def _predict_shadow(self, bus: BusInfo):
-
-            """[실시간 상시 평가용] 특정 버스의 다음 정류장 도착 시간을 예측하고 기록합니다."""
-
-            bus.shadow_prediction_base_time = bus.collection_time # 데이터의 타임스탬프를 기준 시간으로 저장
-
-            
-
-            route_stops = self.route_map.get(bus.routeid)
-
-            if not route_stops: return
-
-            next_stop = next((s for s in route_stops if int(s['nodeord']) == bus.nodeord + 1), None)
-
-    
-
-            if not next_stop:
-
-                bus.shadow_prediction_target_nodeid = None
-
-                bus.shadow_predicted_time_to_next_stop = None
-
-                return
-
-            
-
-            bus.shadow_prediction_target_nodeid = next_stop['nodeid']
-
-    
-
-            if not self.predictor:
-
-                bus.shadow_predicted_time_to_next_stop = 60
-
-                return
-
-            
-
-            features = self._get_prediction_features(bus)
-
-            try:
-
-                predicted_time = self.predictor.predict(features)
-
-                bus.shadow_predicted_time_to_next_stop = int(predicted_time)
-
-                print(f"  [실시간 예측] 버스 {bus.vehicleno} ({bus.routenm}번): '{bus.nodenm}' -> '{next_stop['nodenm']}' 구간을 약 {predicted_time:.0f}초로 예측.")
-
-            except Exception as e:
-
-                print(f"  - [ML 실시간 예측 실패] {e}")
-
-                bus.shadow_predicted_time_to_next_stop = None
-
-                bus.shadow_prediction_target_nodeid = None
-
-    
-
-        def update_predictions(self):
-
-            """'PREDICTED' 상태인 버스들의 예측을 주기적으로 업데이트합니다."""
-
-            for bus in self.buses.values():
-
-                if bus.status == BusStatus.PREDICTED:
-
-                    pass
-
-    
-
-        def get_all_buses(self) -> List[dict]:
-
-            """API 응답을 위해 모든 버스의 현재 상태를 반환합니다."""
-
-            result = []
-
-            for bus in self.buses.values():
-
-                record = {
-
-                    "vehicleno": bus.vehicleno,
-
-                    "routeid": bus.routeid,
-
-                    "routenm": bus.routenm,
-
-                    "current_nodeid": bus.nodeid,
-
-                    "current_nodenm": bus.nodenm,
-
-                    "current_nodeord": bus.nodeord,
-
-                    "status": bus.status.value,
-
-                    "last_update": bus.last_update.isoformat(),
-
-                    "predicted_next_stop_nodeid": None,
-
-                    "remaining_time_to_next_stop": None,
-
-                }
-
-                if bus.status == BusStatus.PREDICTED and bus.prediction_base_time and bus.predicted_time_to_next_stop is not None:
-
-                    elapsed = (datetime.now() - bus.prediction_base_time).total_seconds()
-
-                    remaining = max(0, bus.predicted_time_to_next_stop - int(elapsed))
-
-                    record["predicted_next_stop_nodeid"] = bus.predicted_next_stop_nodeid
-
-                    record["remaining_time_to_next_stop"] = remaining
-
-                
-
-                result.append(record)
-
-            return result
-
+            result.append(record)
+        return result
     

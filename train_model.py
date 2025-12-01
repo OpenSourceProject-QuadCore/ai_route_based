@@ -7,17 +7,22 @@ import os
 import sys
 import pandas as pd
 import asyncio
+import argparse
+import numpy as np
+
+import lightgbm as lgb
+import catboost as cb
+import joblib
+import optuna
+from sklearn.model_selection import train_test_split
 
 from data_preprocessing import BusDataPreprocessor
-from bus_predictor import BusArrivalPredictor
 from segment_avg_travel_time import (
     get_daily_avg_travel_time_with_cache,
     add_area_avg_travel_time_feature,
 )
 
-
-
-def main():
+def main(args):
     print("=" * 60)
     print("구미 버스 도착 예측 모델 학습 (노선 기반)")
     print("=" * 60)
@@ -25,7 +30,6 @@ def main():
     # 경로 설정
     data_path = "route_based_bus_data.csv"
     processed_path = "data/processed_route_based_bus_data.csv"
-    model_path = "models/bus_predictor.pkl"
     
     # 디렉토리 생성
     os.makedirs("models", exist_ok=True)
@@ -51,124 +55,154 @@ def main():
     print(f"✓ 원본 데이터: {len(df):,} rows")
     
     print("\n전처리 실행 중...")
-    print("  - 날씨 결측치 보간")
-    print("  - 시간 피처 생성")
-    print("  - 정류장 간 이동 시간 계산 (Target 생성)")
-    
     processed_df = preprocessor.prepare_training_data(df)
     print(f"✓ 전처리 완료: {len(processed_df):,} rows")
         
-    # --- NEW: 국토부 평균 통행시간 기반 area-level 피처 추가 ---
     print("\n[추가 피처] 평균 통행시간(area_avg_travel_time) 생성 중...")
-    daily_avg_data = asyncio.run(get_daily_avg_travel_time_with_cache())  # 어제 날짜 기준
+    daily_avg_data = asyncio.run(get_daily_avg_travel_time_with_cache())
     processed_df = add_area_avg_travel_time_feature(processed_df, daily_avg_data)
     print("✓ area_avg_travel_time 컬럼 추가 완료")
     
-        # === 정적 피처: 노선 혼잡도 피처 merge ===
     congestion_path = "route_congestion_features.csv"
     if os.path.exists(congestion_path):
         print("\n정적 피처 병합: 노선 혼잡도(route_cgst_mean) 추가 중...")
         congestion_df = pd.read_csv(congestion_path)
-
-        # routeid 기준으로 merge
         processed_df = processed_df.merge(
             congestion_df[["routeid", "route_cgst_mean", "route_cgst_std", "route_cgst_max"]],
-            on="routeid",
-            how="left"
+            on="routeid", how="left"
         )
-
-        # NaN 처리(Fill) — 10번 노선처럼 혼잡도 없는 노선 대비용
         processed_df["route_cgst_mean"] = processed_df["route_cgst_mean"].fillna(processed_df["route_cgst_mean"].mean())
         processed_df["route_cgst_std"] = processed_df["route_cgst_std"].fillna(0.0)
         processed_df["route_cgst_max"] = processed_df["route_cgst_max"].fillna(0.0)
-
         print("✓ 혼잡도 피처 병합 완료.")
     else:
         print("\n⚠ route_congestion_features.csv 파일을 찾을 수 없어 혼잡도 피처를 건너뜁니다.")
     
-    # 전처리된 데이터 저장
     processed_df.to_csv(processed_path, index=False)
     print(f"✓ 전처리 데이터 저장: {processed_path}")
-    
-    # 3. 모델 학습
-    print("\n" + "=" * 60)
-    print("STEP 2: 모델 학습")
-    print("=" * 60)
-    
-    predictor = BusArrivalPredictor(model_path)
-    predictor.train(processed_df)
-    
-    # 4. 모델 저장
-    print("\n" + "=" * 60)
-    print("STEP 3: 모델 저장")
-    print("=" * 60)
-    
-    predictor.save(model_path)
-    
-    # 5. 모델 테스트
-    print("\n" + "=" * 60)
-    print("STEP 4: 모델 테스트")
-    print("=" * 60)
-    
-    # 새로운 스키마에 맞는 샘플 데이터로 예측 테스트
-    test_cases = [
-        {
-            'routeid': 'GMB19620',
-            'nodeid': 'GMB53',
-            'nodeord': 25,
-            'weekday': 'Thu',
-            'time_slot': 'afternoon',
-            'weather': 'Clear',
-            'temp': 15.2,
-            'humidity': 49.0,
-            'rain_mm': 0.0,
-            'snow_mm': 0.0,
-            'hour': 12,
-            'minute': 46,
-            'day_of_week': 3,
-            'is_weekend': 0,
-            'is_rush_hour': 0,
-        },
-        {
-            'routeid': 'GMB8020',
-            'nodeid': 'GMB231',
-            'nodeord': 10,
-            'weekday': 'Mon',
-            'time_slot': 'morning',
-            'weather': 'Cloudy',
-            'temp': 18.0,
-            'humidity': 45.0,
-            'rain_mm': 0.0,
-            'snow_mm': 0.0,
-            'hour': 8,
-            'minute': 30,
-            'day_of_week': 0,
-            'is_weekend': 0,
-            'is_rush_hour': 1,
-        }
+
+    # 3. 훈련 데이터 준비
+    features = [
+        'routeid', 'nodeid', 'nodeord', 'weekday', 'time_slot', 'is_weekend',
+        'is_rush_hour', 'day_of_week', 'hour', 'minute',
+        'temp', 'humidity', 'rain_mm', 'snow_mm',
+        'area_avg_travel_time', 'route_cgst_mean', 'route_cgst_std'
     ]
+    target = 'time_to_next_stop'
     
-    print("\n테스트 케이스 예측:")
-    for i, test in enumerate(test_cases, 1):
-        try:
-            prediction = predictor.predict(test)
-            print(f"\n테스트 {i}:")
-            print(f"  노선: {test['routeid']}, 정류장: {test['nodeid']} (순서: {test['nodeord']})")
-            print(f"  시간대: {test['weekday']} {test['hour']}:{test['minute']:02d}")
-            print(f"  예측된 다음 정류장까지 소요 시간: {prediction:.0f}초 ({prediction/60:.1f}분)")
-        except Exception as e:
-            print(f"\n테스트 {i} 실패: {e}")
+    categorical_features = ['routeid', 'nodeid', 'weekday', 'time_slot']
+    for col in categorical_features:
+        processed_df[col] = processed_df[col].astype('category')
+
+    X = processed_df[features]
+    y = processed_df[target]
     
-    # 6. 완료
+    lgbm_params = {'random_state': 42}
+    catboost_params = {'random_state': 42, 'verbose': 0}
+
+    # 4. 하이퍼파라미터 튜닝 (옵션)
+    if args.tune:
+        print("\n" + "=" * 60)
+        print(f"STEP 2: 하이퍼파라미터 튜닝 (n_trials={args.n_trials})")
+        print("=" * 60)
+        
+        X_train, X_val, y_train, y_val = train_test_split(X, y, test_size=0.2, random_state=42)
+
+        # LightGBM 튜닝
+        def objective_lgbm(trial):
+            param = {
+                'objective': 'regression_l1', 'metric': 'rmse',
+                'n_estimators': trial.suggest_int('n_estimators', 200, 1000),
+                'learning_rate': trial.suggest_float('learning_rate', 0.01, 0.1),
+                'num_leaves': trial.suggest_int('num_leaves', 20, 100),
+                'max_depth': trial.suggest_int('max_depth', 5, 12),
+                'min_child_samples': trial.suggest_int('min_child_samples', 10, 50),
+                'random_state': 42
+            }
+            model = lgb.LGBMRegressor(**param)
+            model.fit(X_train, y_train, eval_set=[(X_val, y_val)],
+                      eval_metric='rmse', callbacks=[lgb.early_stopping(10, verbose=False)])
+            return np.sqrt(np.mean((y_val - model.predict(X_val)) ** 2))
+
+        print("\n[1/2] LightGBM 하이퍼파라미터 튜닝 중...")
+        study_lgbm = optuna.create_study(direction='minimize')
+        study_lgbm.optimize(objective_lgbm, n_trials=args.n_trials)
+        lgbm_params.update(study_lgbm.best_params)
+        print(f"✓ LightGBM 최적 파라미터: {study_lgbm.best_params}")
+
+        # CatBoost 튜닝
+        def objective_catboost(trial):
+            param = {
+                'iterations': trial.suggest_int('iterations', 200, 1000),
+                'learning_rate': trial.suggest_float('learning_rate', 0.01, 0.1),
+                'depth': trial.suggest_int('depth', 4, 10),
+                'l2_leaf_reg': trial.suggest_float('l2_leaf_reg', 1, 10),
+                'random_state': 42, 'verbose': 0
+            }
+            model = cb.CatBoostRegressor(**param)
+            model.fit(X_train, y_train, eval_set=[(X_val, y_val)],
+                      cat_features=categorical_features, early_stopping_rounds=10)
+            return np.sqrt(np.mean((y_val - model.predict(X_val)) ** 2))
+
+        print("\n[2/2] CatBoost 하이퍼파라미터 튜닝 중...")
+        study_catboost = optuna.create_study(direction='minimize')
+        study_catboost.optimize(objective_catboost, n_trials=args.n_trials)
+        catboost_params.update(study_catboost.best_params)
+        print(f"✓ CatBoost 최적 파라미터: {study_catboost.best_params}")
+    
+    # 5. 모델 학습
+    print("\n" + "=" * 60)
+    print("STEP 3: 최종 모델 학습")
+    print("=" * 60)
+
+    # LightGBM 모델 학습
+    print("\n[1/2] LightGBM 모델 학습 중...")
+    lgbm = lgb.LGBMRegressor(**lgbm_params)
+    lgbm.fit(X, y, categorical_feature=categorical_features)
+    print("✓ LightGBM 모델 학습 완료")
+
+    # CatBoost 모델 학습
+    print("\n[2/2] CatBoost 모델 학습 중...")
+    catboost = cb.CatBoostRegressor(**catboost_params)
+    catboost.fit(X, y, cat_features=categorical_features)
+    print("✓ CatBoost 모델 학습 완료")
+
+    # 6. 메타데이터 및 모델 저장
+    print("\n" + "=" * 60)
+    print("STEP 4: 메타데이터 및 모델 저장")
+    print("=" * 60)
+    
+    category_maps = {col: X[col].cat.categories.tolist() for col in categorical_features}
+    metadata = {
+        "feature_columns": features, "categorical_features": categorical_features,
+        "category_maps": category_maps,
+    }
+    
+    lgbm_model_path = "models/lgbm_model.pkl"
+    catboost_model_path = "models/catboost_model.pkl"
+    metadata_path = "models/predictor_metadata.pkl"
+    
+    joblib.dump(lgbm, lgbm_model_path)
+    print(f"✓ LightGBM 모델 저장 완료: {lgbm_model_path}")
+    joblib.dump(catboost, catboost_model_path)
+    print(f"✓ CatBoost 모델 저장 완료: {catboost_model_path}")
+    joblib.dump(metadata, metadata_path)
+    print(f"✓ 모델 메타데이터 저장 완료: {metadata_path}")
+
+    # 7. 완료
     print("\n" + "=" * 60)
     print("학습 완료!")
     print("=" * 60)
-    print(f"모델 파일: {model_path}")
+    print(f"생성된 모델 파일:")
+    print(f"  - {lgbm_model_path}\n  - {catboost_model_path}\n  - {metadata_path}")
     print(f"처리된 데이터: {processed_path}")
-    print(f"\n서버 실행 명령:")
-    print("  python main.py")
+    print("\n서버 실행 명령:\n  python main.py")
     print("\n" + "=" * 60)
 
-
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description='버스 도착 예측 앙상블 모델 학습 스크립트')
+    parser.add_argument('--tune', action='store_true', help='LightGBM과 CatBoost 모델의 하이퍼파라미터 튜닝을 실행합니다.')
+    parser.add_argument('--n_trials', type=int, default=30, help='Optuna 튜닝 시도 횟수')
+    args = parser.parse_args()
+    main(args)
+
