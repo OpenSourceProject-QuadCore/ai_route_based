@@ -37,44 +37,50 @@ class BusDataPreprocessor:
 
     # 정류장 사이 이동 시간(target value)
     def calculate_time_between_stops(self, df: pd.DataFrame) -> pd.DataFrame:
-        """
-        버스별(vehicleno)로 정류장 간 이동 시간을 계산하여 'time_to_next_stop'을 생성합니다.
-        """
-        # vehicleno가 없는 데이터는 처리가 불가능하므로 제거
         df = df.dropna(subset=['vehicleno']).copy()
-        
-        # 버스(vehicleno)와 수집 시간으로 정렬
         df = df.sort_values(['vehicleno', 'collection_time'])
 
-        # 각 버스에 대해 nodeid가 바뀔 때마다 새로운 블록 번호를 부여
-        df['stop_block'] = (df.groupby('vehicleno')['nodeid'].transform(lambda x: (x != x.shift()).cumsum()))
+        df['stop_block'] = (
+            df.groupby('vehicleno')['nodeid']
+            .transform(lambda x: (x != x.shift()).cumsum())
+        )
 
-        # 각 블록의 첫 번째 collection_time을 가져옴
+        # 1) 블록 시작 시간, 다음 블록 시작 시간
         block_starts = df.groupby(['vehicleno', 'stop_block'])['collection_time'].first()
-
-        # 각 블록의 시작 시간을 한 칸씩 뒤로 밀어 '다음 블록 시작 시간'을 구함
         next_block_starts = block_starts.shift(-1)
 
-        # 이동 시간 계산 (다음 블록 시작 시간 - 현재 블록 시작 시간)
+        # 2) 블록 시작 기준 전체 구간 시간 (초)
         travel_times = (next_block_starts - block_starts).dt.total_seconds()
 
-        # vehicleno가 달라지는 마지막 블록의 travel_time은 NaN이 되므로 제거
+        # 다른 버스로 넘어가는 마지막 블록은 제외
         original_bus_ids = block_starts.index.get_level_values('vehicleno')
         shifted_bus_ids = next_block_starts.index.get_level_values('vehicleno')
         travel_times = travel_times[original_bus_ids == shifted_bus_ids]
 
-        # multi-index를 사용하여 원래 DataFrame에 travel_times를 매핑
+        # 3) 각 row에 block_start를 붙이고, 경과 시간 계산
+        block_starts_df = block_starts.to_frame('block_start_time')
         df = df.set_index(['vehicleno', 'stop_block'])
-        df['time_to_next_stop'] = df.index.map(travel_times)
-        df = df.reset_index()
+        df = df.join(block_starts_df)
 
-        # 비현실적인 데이터 제거 (e.g., 30분 초과, 10초 미만)
+        # 이 row가 속한 블록의 전체 구간 시간
+        df['segment_total_time'] = df.index.map(travel_times)
+
+        # 이 row 시점까지 경과한 시간
+        df['elapsed_since_block_start'] = (
+            df['collection_time'] - df['block_start_time']
+        ).dt.total_seconds()
+
+        # 4) "지금" 기준 다음 정류장까지 남은 시간
+        df['time_to_next_stop'] = df['segment_total_time'] - df['elapsed_since_block_start']
+
+        # 음수/너무 긴 값 필터링
         df = df[(df['time_to_next_stop'] < 1800) & (df['time_to_next_stop'] > 10)]
 
         # 임시 컬럼 제거
-        df = df.drop(columns=['stop_block'])
-        
+        df = df.reset_index().drop(columns=['stop_block', 'block_start_time',
+                                            'segment_total_time', 'elapsed_since_block_start'])
         return df
+
 
     def prepare_training_data(self, df: pd.DataFrame) -> pd.DataFrame:
         """전체 데이터 전처리 파이프라인"""

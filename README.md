@@ -47,11 +47,11 @@ pip install -r requirements.txt
 - routetp, arrprevstationcnt, arrtime, vehicletp
 
 **중요**: 제공해주신 수집 스크립트를 사용하면 자동으로 올바른 형식의 CSV가 생성됩니다.
-
+  
 ### 3. 모델 학습
 
 ```bash
-python train_model.py
+python train_model.py --tune --n_trials 30# python train_model.py --tune --n_trials 30
 ```
 
 이 스크립트는:
