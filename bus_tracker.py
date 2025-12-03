@@ -118,11 +118,20 @@ class BusTracker:
     def __init__(self,
                  predictor=None,
                  route_map_path="data/route_map.json",
-                 congestion_features_path="route_congestion_features.csv"):
+                 congestion_features_path="data/route_congestion_features.csv"):
         self.predictor = predictor
         self.buses: Dict[str, BusInfo] = {}  # Key: vehicleno
         self.prediction_interval = 60  # 예측 업데이트 간격(초)
         self.area_avg_travel_time: Optional[float] = None  # Async로 초기화될 값
+         # 🔹 신호등 구간 피처 로드
+        try:
+            seg_signal = pd.read_csv("data/segment_signal_features.csv")
+            # (routeid, from_nodeid)로 index
+            self.segment_signal = seg_signal.set_index(["routeid", "from_nodeid"])
+            print(f"[BusTracker] 신호등 구간 피처 로드 완료: {len(seg_signal)}개")
+        except FileNotFoundError:
+            self.segment_signal = None
+            print("[BusTracker] segment_signal_features.csv 를 찾지 못했습니다. 신호등 피처 비활성화.")
 
         # --- 정적 피처 로딩 (동기) ---
         self.route_map = self._load_route_map(route_map_path)
@@ -279,6 +288,22 @@ class BusTracker:
                 features["route_cgst_mean"] = self.congestion_features["route_cgst_mean"].mean()
                 features["route_cgst_std"] = 0.0
                 features["route_cgst_max"] = 0.0
+        # 기본값
+        features["seg_signal_min_dist_avg"] = 999.0
+        for r in [50, 100]:
+            features[f"seg_signal_cnt_{r}m"] = 0
+            features[f"seg_has_signal_{r}m"] = 0
+
+        # 신호등 구간 피처가 로드되어 있다면, routeid + nodeid 기준으로 lookup
+        if getattr(self, "segment_signal", None) is not None:
+            key = (bus.routeid, bus.nodeid)
+            if key in self.segment_signal.index:
+                row = self.segment_signal.loc[key]
+                features["seg_signal_min_dist_avg"] = float(row["seg_signal_min_dist_avg"])
+                for r in [50, 100]:
+                    features[f"seg_signal_cnt_{r}m"] = int(row[f"seg_signal_cnt_{r}m"])
+                    features[f"seg_has_signal_{r}m"] = int(row[f"seg_has_signal_{r}m"])
+
         return features
 
     def _predict_bus_location(self, bus: BusInfo):

@@ -55,12 +55,12 @@ CTPV_CD = "47"        # 경상북도
 SGG_CD = "47190"      # 구미시
 
 # ▶ 로컬 CSV 경로
-STOPS_MASTER_CSV = "stops_master_utf8.csv"   # 정류장 마스터 (sttn_id, sttn_nm 등)
-ROUTES_MASTER_CSV = "routes_master_utf8.csv" # 노선 마스터 (노선아이디, 노선번호, 기점/종점 sttn_id 등)
+STOPS_MASTER_CSV = "data/stops_master_utf8.csv"   # 정류장 마스터 (sttn_id, sttn_nm 등)
+ROUTES_MASTER_CSV = "data/routes_master_utf8.csv" # 노선 마스터 (노선아이디, 노선번호, 기점/종점 sttn_id 등)
 
 # ▶ 출력 파일
-ROUTE_MAPPING_JSON = "routeid_to_rte_id_mapping.json"
-ROUTE_CONGESTION_CSV = "route_congestion_features.csv"
+ROUTE_MAPPING_JSON = "data/routeid_to_rte_id_mapping.json"
+ROUTE_CONGESTION_CSV = "data/route_congestion_features.csv"
 
 # ============================================================
 # 1. 유틸 - CSV 로딩 (인코딩 자동 처리)

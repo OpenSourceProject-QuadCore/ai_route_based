@@ -128,7 +128,7 @@ async def simulate_realtime_data(csv_path: str, api_url: str, speed_multiplier: 
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description="버스 데이터 수집 및 전송기")
-    parser.add_argument("--csv", default="route_based_bus_data.csv", help="읽어올 데이터 CSV 파일 경로")
+    parser.add_argument("--csv", default="data/route_based_bus_data.csv", help="읽어올 데이터 CSV 파일 경로")
     parser.add_argument("--api", default="http://localhost:8000", help="데이터를 전송할 FastAPI 서버 주소")
     parser.add_argument("--interval", type=int, default=10, help="실시간 모드에서 CSV 파일을 다시 읽을 간격(초)")
     parser.add_argument("--simulate", action="store_true", help="CSV의 collection_time을 기준으로 시뮬레이션 모드를 실행합니다.")

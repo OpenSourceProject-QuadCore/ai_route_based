@@ -2,7 +2,7 @@ import pandas as pd
 import os
 from tqdm import tqdm
 
-def check_missing_node_data_with_history(csv_path="route_based_bus_data.csv"):
+def check_missing_node_data_with_history(csv_path="data/route_based_bus_data.csv"):
     """
     결측치가 있는 행과, 해당 버스의 직전 유효한 위치를 함께 출력하여
     종점 도착 또는 기점 출발 가설을 검증합니다.

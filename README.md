@@ -51,7 +51,7 @@ pip install -r requirements.txt
 ### 3. 모델 학습
 
 ```bash
-python train_model.py --tune --n_trials 30# python train_model.py --tune --n_trials 30
+python train_model.py --tune --n_trials 30
 ```
 
 이 스크립트는:

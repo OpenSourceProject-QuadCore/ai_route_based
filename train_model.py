@@ -28,8 +28,9 @@ def main(args):
     print("=" * 60)
     
     # 경로 설정
-    data_path = "route_based_bus_data.csv"
+    data_path = "data/route_based_bus_data.csv"
     processed_path = "data/processed_route_based_bus_data.csv"
+    congestion_path = "data/route_congestion_features.csv"
     
     # 디렉토리 생성
     os.makedirs("models", exist_ok=True)
@@ -63,20 +64,38 @@ def main(args):
     processed_df = add_area_avg_travel_time_feature(processed_df, daily_avg_data)
     print("✓ area_avg_travel_time 컬럼 추가 완료")
     
-    congestion_path = "route_congestion_features.csv"
     if os.path.exists(congestion_path):
-        print("\n정적 피처 병합: 노선 혼잡도(route_cgst_mean) 추가 중...")
+        print("\n정적 피처 병합: 노선 혼잡도(route_cgst_mean), 신호등 구간 피처 추가 중...")
         congestion_df = pd.read_csv(congestion_path)
+        segment_signal = pd.read_csv("data/segment_signal_features.csv")
         processed_df = processed_df.merge(
             congestion_df[["routeid", "route_cgst_mean", "route_cgst_std", "route_cgst_max"]],
             on="routeid", how="left"
         )
+        
         processed_df["route_cgst_mean"] = processed_df["route_cgst_mean"].fillna(processed_df["route_cgst_mean"].mean())
         processed_df["route_cgst_std"] = processed_df["route_cgst_std"].fillna(0.0)
         processed_df["route_cgst_max"] = processed_df["route_cgst_max"].fillna(0.0)
         print("✓ 혼잡도 피처 병합 완료.")
+
+        segment_signal = pd.read_csv("data/segment_signal_features.csv")
+
+        processed_df = processed_df.merge(
+            segment_signal,
+            left_on=["routeid", "nodeid"],
+            right_on=["routeid", "from_nodeid"],
+            how="left"
+        )
+
+        for r in [50, 100]:
+            processed_df[f"seg_signal_cnt_{r}m"] = processed_df[f"seg_signal_cnt_{r}m"].fillna(0)
+            processed_df[f"seg_has_signal_{r}m"] = processed_df[f"seg_has_signal_{r}m"].fillna(0)
+
+        processed_df["seg_signal_min_dist_avg"] = processed_df["seg_signal_min_dist_avg"].fillna(999.0)
+
+        print("✓ 혼잡도 피처 병합 완료.")
     else:
-        print("\n⚠ route_congestion_features.csv 파일을 찾을 수 없어 혼잡도 피처를 건너뜁니다.")
+        print("\n⚠ .csv 파일을 찾을 수 없어 혼잡도 피처를 건너뜁니다.")
     
     processed_df.to_csv(processed_path, index=False)
     print(f"✓ 전처리 데이터 저장: {processed_path}")
@@ -86,7 +105,8 @@ def main(args):
         'routeid', 'nodeid', 'nodeord', 'weekday', 'time_slot', 'is_weekend',
         'is_rush_hour', 'day_of_week', 'hour', 'minute',
         'temp', 'humidity', 'rain_mm', 'snow_mm',
-        'area_avg_travel_time', 'route_cgst_mean', 'route_cgst_std'
+        'area_avg_travel_time', 'route_cgst_mean', 'route_cgst_std',
+        'seg_signal_cnt_50m', 'seg_has_signal_50m', 'seg_signal_min_dist_avg',
     ]
     target = 'time_to_next_stop'
     
