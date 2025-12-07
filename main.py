@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import List, Optional
@@ -8,6 +8,7 @@ import uvicorn
 
 from bus_tracker import BusTracker
 from bus_predictor import BusArrivalPredictor
+from multi_stop_eta import MultiStopETACalculator
 
 app = FastAPI(title="구미 버스 실시간 추적 API (노선 기반)")
 
@@ -23,6 +24,7 @@ app.add_middleware(
 # --- 글로벌 객체 ---
 tracker: Optional[BusTracker] = None
 predictor: Optional[BusArrivalPredictor] = None
+eta_calculator: Optional[MultiStopETACalculator] = None
 
 # --- Pydantic 모델 (데이터 스키마) ---
 
@@ -60,8 +62,8 @@ class BusInfoResponse(BaseModel):
 
 @app.on_event("startup")
 async def startup_event():
-    """서버 시작 시 모델 로드 및 BusTracker 초기화"""
-    global tracker, predictor
+    """서버 시작 시 모델 로드 및 BusTracker / ETA 계산기 초기화"""
+    global tracker, predictor, eta_calculator
     print("=== 서버 초기화 시작 ===")
     
     try:
@@ -73,6 +75,19 @@ async def startup_event():
 
     tracker = await BusTracker.create(predictor=predictor)
     print("✓ BusTracker 초기화 완료")
+    
+    # Multi-stop ETA 계산기 초기화 (route_map / 혼잡도 / 신호등 피처 사용)
+    try:
+        eta_calculator = MultiStopETACalculator(
+            route_map_path="data/route_map.json",
+            route_congestion_path="data/route_congestion_features.csv",
+            segment_signal_path="data/segment_signal_features.csv",
+            predictor=predictor,
+        )
+        print("✓ MultiStopETACalculator 초기화 완료")
+    except Exception as e:
+        eta_calculator = None
+        print(f"⚠ MultiStopETACalculator 초기화 실패: {e}")
     
     asyncio.create_task(background_task_loop())
     print("✓ 백그라운드 작업 시작")
@@ -123,6 +138,35 @@ async def get_by_vehicle(vehicle_no: str):
         raise HTTPException(503, "서버가 아직 준비되지 않았습니다.")
     all_buses = tracker.get_all_buses()
     return next((b for b in all_buses if b["vehicleno"] == vehicle_no), None)
+
+
+@app.get("/api/arrival/{target_nodeid}")
+async def get_arrival_for_stop(target_nodeid: str, limit: int = Query(5, ge=1, le=50)):
+    """
+    특정 정류장(target_nodeid)을 기준으로,
+    현재 추적 중인 버스들이 그 정류장까지 도착하는 예상 소요 시간(ETA)을 반환합니다.
+    """
+    if not tracker:
+        raise HTTPException(503, "서버가 아직 준비되지 않았습니다.")
+    if eta_calculator is None:
+        raise HTTPException(503, "ETA 계산기가 초기화되지 않았습니다.")
+
+    buses = tracker.get_all_buses()
+
+    # base_context 에는 최소한 현재 시각을 넣어주고,
+    # area_avg_travel_time 이 준비되어 있다면 같이 넘겨준다.
+    base_context = {"now": datetime.now()}
+    if getattr(tracker, "area_avg_travel_time", None) is not None:
+        base_context["area_avg_travel_time"] = float(tracker.area_avg_travel_time)
+
+    results = eta_calculator.predict_eta_for_all_buses(
+        buses=buses,
+        target_nodeid=target_nodeid,
+        base_context=base_context,
+    )
+
+    return results[:limit]
+
 
 @app.get("/api/status")
 async def get_status():
